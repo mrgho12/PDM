@@ -4,16 +4,7 @@ const crypto = require('node:crypto');
 const { promisify } = require('node:util');
 const express = require('express');
 const cors = require('cors');
-const { Pool } = require('pg');
-
-const app = express();
-const pool = new Pool({
-  host: process.env.DB_HOST || 'localhost',
-  port: Number(process.env.DB_PORT) || 5432,
-  database: process.env.DB_NAME || 'user_db',
-  user: process.env.DB_USER || 'admin',
-  password: process.env.DB_PASSWORD || 'secret',
-});
+const { pool, migrate } = require('./db');
 
 const jwtSecret = process.env.JWT_SECRET;
 const scrypt = promisify(crypto.scrypt);
@@ -326,6 +317,7 @@ async function initializeDatabase() {
       await pool.query(
         'CREATE UNIQUE INDEX IF NOT EXISTS users_gamertag_lower_unique_idx ON users (LOWER(gamertag))',
       );
+      await migrate(pool);
       return;
     } catch (error) {
       console.error('Não foi possível inicializar a base de dados de utilizadores; nova tentativa em 2 segundos:', error);
