@@ -62,3 +62,30 @@ e minúsculas). O perfil público nunca inclui email nem hash da palavra-passe.
 
 Para produção, define `JWT_SECRET` como um valor aleatório com pelo menos 32
 bytes; o valor predefinido do Compose serve apenas para desenvolvimento.
+
+Interaction Service
+-------------------
+O Interaction Service (porta 3003) gere likes, avaliações de 1 a 5 estrelas, comentários e listas de favoritos personalizadas para cada clip.
+
+Endpoints:
+- GET /health
+- POST /api/clips/:clipId/likes (JSON: userId)
+- DELETE /api/clips/:clipId/likes (JSON: userId)
+- GET /api/clips/:clipId/likes
+- POST /api/clips/:clipId/ratings (JSON: userId, rating [1-5])
+- GET /api/clips/:clipId/ratings
+- POST /api/clips/:clipId/comments (JSON: userId, gamertag, content)
+- GET /api/clips/:clipId/comments
+- DELETE /api/comments/:id
+- POST /api/favorites (JSON: userId, clipId, listName opcional)
+- GET /api/users/:userId/favorites (Query opcional: ?listName=...)
+
+Stats Service
+-------------
+O Stats Service (porta 3004) gere contagens de visualizações (views) de clips, análises e dashboards de estatísticas acumuladas do perfil do jogador.
+
+Endpoints:
+- GET /health
+- POST /api/clips/:clipId/views (JSON: viewerId opcional)
+- GET /api/clips/:clipId/stats
+- GET /api/users/:userId/dashboard
