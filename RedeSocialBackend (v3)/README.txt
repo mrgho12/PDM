@@ -1,52 +1,57 @@
-clipsnap-backend/
-├── docker-compose.yml          # Orquestrador de todos os microsserviços e bases de dados
-├── README.md                   # Documentação do projeto para a entrega
-├── user-service/               # Microsserviço 1: Utilizadores & Autenticação
-│   ├── Dockerfile
-│   ├── package.json (ou main.py)
-│   └── src/
-│       ├── index.js            # Ponto de entrada / servidor HTTP
-│       ├── routes/             # Definição dos endpoints REST
-│       └── controllers/        # Lógica de negócio (registo, login, perfil)
-├── clip-service/               # Microsserviço 2: Publicação e Gestão de Clips
+clipsnap-backend & client/
+├── docker-compose.yml          # Orquestrador de todos os microsserviços e respetivas bases de dados PostgreSQL
+├── README.txt                  # Documentação completa do projeto
+├── user-service/               # Microsserviço 1: Utilizadores & Autenticação (Porta 3001)
 │   ├── Dockerfile
 │   ├── package.json
 │   └── src/
-│       ├── index.js
-│       ├── routes/             # Endpoints (upload, feeds por categoria)
-│       └── utils/              # Processamento/upload de ficheiros de vídeo
-├── interaction-service/        # Microsserviço 3: Likes, Estrelas & Comentários
+│       ├── index.js            # Servidor HTTP Express, rotas de auth e perfis
+│       └── db.js               # Conexão PostgreSQL e migrações da tabela users
+├── clip-service/               # Microsserviço 2: Publicação e Gestão de Clips (Porta 3002)
 │   ├── Dockerfile
 │   ├── package.json
 │   └── src/
-│       └── routes/             # Endpoints (comentar, avaliar, listas de favoritos)
-└── stats-service/              # Microsserviço 4: Dashboard & Estatísticas de Gamer
+│       └── index.js            # Upload de ficheiros de vídeo (Multer), geolocalização e rotas de clips
+├── interaction-service/        # Microsserviço 3: Likes, Estrelas, Comentários & Favoritos (Porta 3003)
+│   ├── Dockerfile
+│   ├── package.json
+│   └── src/
+│       ├── index.js            # Endpoints REST para interações dos utilizadores
+│       └── db.js               # Migrações para likes, ratings, comments e favorites
+└── stats-service/              # Microsserviço 4: Dashboard & Estatísticas de Gamer (Porta 3004)
     ├── Dockerfile
     ├── package.json
     └── src/
-        └── routes/             # Endpoints (estatísticas acumuladas do perfil)
+        ├── index.js            # Registo de visualizações (views) e métricas de perfil
+        └── db.js               # Migrações para clip_views e user_stats_cache
 
 
-mkdir user-service && cd user-service
-npm init -y
-npm install express cors dotenv pg
+- POR FAVOR TESTAR QUANDO POSSIVEL
+RedeSocialFrontend/         # Frontend / App Android (Kotlin & Jetpack Compose)
+└── src/
+    └── main/java/com/clipsnap/app/
+       ├── data/           # Interfaces Retrofit (ApiService.kt) para os 4 microsserviços
+       └── ui/             # ViewModels e Ecrãs (FeedScreen.kt)
+
+
+Visão Geral da Arquitetura
+--------------------------
+O projeto segue uma arquitetura de microsserviços no backend desenvolvida em Node.js com Express e PostgreSQL, isolados em contentores Docker e orquestrados via Docker Compose. Do lado do cliente, temos uma aplicação nativa Android em Kotlin com Jetpack Compose que consome estas APIs REST.
 
 Clip Service
 ------------
 O `docker-compose.yml` inclui o Clip Service na porta 3002 e a sua base de
-dados PostgreSQL na porta 5433. A tabela de clips é criada automaticamente.
+dados PostgreSQL na porta 5437. A tabela de clips é criada automaticamente.
 
 Endpoints:
 - GET /health
-- POST /api/clips (JSON: title, category, videoUrl, userId; description opcional)
+- POST /api/clips (Multipart form: video, title, category, userId, durationSeconds, etc.)
 - GET /api/clips (opcional: ?category=...)
 - GET /api/clips/:id
 
 User Service
 ------------
-O User Service usa PostgreSQL e cria a tabela `users` automaticamente. A base
-de dados tem um volume Docker para manter as contas quando o serviço reinicia.
-Inicia-o com `docker compose up --build -d user-service`.
+O User Service usa PostgreSQL (porta 5436) e cria a tabela `users` automaticamente.
 
 Endpoints (porta 3001):
 - GET /health
@@ -55,17 +60,9 @@ Endpoints (porta 3001):
 - GET /api/users/:id (perfil público)
 - PATCH /api/users/:id (gamertag e/ou bio; requer `Authorization: Bearer <token>`)
 
-O registo e o login devolvem `{ "user": {...}, "token": "..." }`. A palavra-passe
-tem de ter entre 8 e 128 caracteres; o gamertag aceita 3 a 30 letras, números,
-`_` ou `-`. Emails e gamertags não podem repetir (sem distinção entre maiúsculas
-e minúsculas). O perfil público nunca inclui email nem hash da palavra-passe.
-
-Para produção, define `JWT_SECRET` como um valor aleatório com pelo menos 32
-bytes; o valor predefinido do Compose serve apenas para desenvolvimento.
-
 Interaction Service
 -------------------
-O Interaction Service (porta 3003) gere likes, avaliações de 1 a 5 estrelas, comentários e listas de favoritos personalizadas para cada clip.
+O Interaction Service (porta 3003, base de dados na porta 5438) gere likes, avaliações de 1 a 5 estrelas, comentários e listas de favoritos personalizadas para cada clip.
 
 Endpoints:
 - GET /health
@@ -82,7 +79,7 @@ Endpoints:
 
 Stats Service
 -------------
-O Stats Service (porta 3004) gere contagens de visualizações (views) de clips, análises e dashboards de estatísticas acumuladas do perfil do jogador.
+O Stats Service (porta 3004, base de dados na porta 5439) gere contagens de visualizações (views) de clips, análises e dashboards de estatísticas acumuladas do perfil do jogador.
 
 Endpoints:
 - GET /health
