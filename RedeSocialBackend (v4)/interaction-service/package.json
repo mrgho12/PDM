@@ -1,0 +1,16 @@
+{
+  "name": "interaction-service",
+  "version": "1.0.0",
+  "description": "Likes de utilizadores em clips",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "cors": "^2.8.6",
+    "express": "^5.3.0",
+    "jsonwebtoken": "^9.0.2",
+    "pg": "^8.23.1"
+  }
+}

@@ -1,0 +1,88 @@
+version: '3.8'
+
+services:
+  # Microsserviço de Utilizadores
+  user-service:
+    build: ./user-service
+    ports:
+      - "3001:3001"
+    environment:
+      - PORT=3001
+      - DB_HOST=user-db
+      - DB_PORT=5432
+      - DB_NAME=user_db
+      - DB_USER=admin
+      - DB_PASSWORD=secret
+      - JWT_SECRET=${JWT_SECRET:-development-only-change-this-secret}
+    depends_on:
+      - user-db
+
+  user-db:
+    image: postgres:15-alpine
+    environment:
+      - POSTGRES_DB=user_db
+      - POSTGRES_USER=admin
+      - POSTGRES_PASSWORD=secret
+    ports:
+      - "5432:5432"
+    volumes:
+      - user-db-data:/var/lib/postgresql/data
+
+  # Microsserviço de Clips
+  clip-service:
+    build: ./clip-service
+    ports:
+      - "3002:3002"
+    environment:
+      - PORT=3002
+      - DB_HOST=clip-db
+      - MAX_VIDEO_SIZE_MB=100
+      - UPLOAD_DIR=/app/uploads
+      - JWT_SECRET=${JWT_SECRET:-development-only-change-this-secret}
+      - INTERNAL_API_KEY=${INTERNAL_API_KEY:-dev-internal-key}
+    depends_on:
+      - clip-db
+    volumes:
+      - clip-uploads:/app/uploads
+
+
+  clip-db:
+    image: postgres:15-alpine
+    environment:
+      - POSTGRES_DB=clip_db
+      - POSTGRES_USER=admin
+      - POSTGRES_PASSWORD=secret
+    ports:
+      - "5433:5432"
+
+  interaction-service:
+    build: ./interaction-service
+    ports:
+      - "3003:3003"
+    environment:
+      - PORT=3003
+      - DB_HOST=interaction-db
+      - DB_PORT=5432
+      - DB_NAME=interaction_db
+      - DB_USER=admin
+      - DB_PASSWORD=secret
+      - JWT_SECRET=${JWT_SECRET:-development-only-change-this-secret}
+      - INTERNAL_API_KEY=${INTERNAL_API_KEY:-dev-internal-key}
+      - CLIP_SERVICE_URL=http://clip-service:3002
+    depends_on:
+      - interaction-db
+      - clip-service
+
+  interaction-db:
+    image: postgres:15-alpine
+    environment:
+      - POSTGRES_DB=interaction_db
+      - POSTGRES_USER=admin
+      - POSTGRES_PASSWORD=secret
+    volumes:
+      - interaction-db-data:/var/lib/postgresql/data
+
+volumes:
+  user-db-data:
+  clip-uploads:
+  interaction-db-data:

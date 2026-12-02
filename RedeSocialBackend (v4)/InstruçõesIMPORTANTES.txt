@@ -1,0 +1,138 @@
+O que significa “Clip-Service a correr na porta 3002”
+O Docker constrói uma imagem a partir do Dockerfile do clip-service e executa essa imagem num contentor. 
+O Compose também inicia o contentor clip-db, porque o serviço precisa da base de dados. 
+Quando aparece a mensagem de que está a correr, o servidor Node abriu a porta 3002 dentro do contentor.
+
+No docker-compose.yml, 3002:3002 encaminha essa porta para a máquina: podes testar o serviço em localhost:3002. 
+Já o clip-service encontra o PostgreSQL pelo nome clip-db na rede interna do Compose; a porta 5433 é a que fica acessível a partir da tua máquina.
+
+Em resumo: um microsserviço é uma aplicação com uma responsabilidade específica; o contentor empacota e executa essa aplicação isoladamente; e o Compose liga os contentores de que ela depende. 
+A mensagem de arranque é um bom sinal, mas testar /health e as rotas confirma que o serviço e a base de dados estão a comunicar.
+
+
+Implementei o registo, login e perfis persistidos no PostgreSQL do User Service.
+
+POST /api/auth/register cria a conta e devolve perfil e JWT; POST /api/auth/login valida as credenciais.
+GET /api/users/:id consulta o perfil público; PATCH /api/users/:id permite ao utilizador autenticado editar o próprio gamertag e bio.
+As palavras-passe são guardadas com hash scrypt; email e gamertag não podem duplicar. O perfil público não expõe email nem hash.
+Adicionei um volume Docker para preservar a base de dados e documentei os endpoints e a configuração em README.txt.
+Validação: sintaxe e Compose verificados; testei registo, login, credenciais inválidas, duplicados, autorização e persistência após reiniciar o serviço. Para iniciar: docker compose up --build -d user-service. O JWT_SECRET predefinido é apenas para desenvolvimento; define um segredo próprio em produção.
+
+
+--------------------------------------------
+
+Estado atual:
+- O User Service já tem registo, login e perfis persistidos no PostgreSQL.
+- O Clip Service já permite carregar ficheiros de vídeo e criar, consultar, listar, atualizar e apagar clips.
+- Os testes de integração automatizados para registo/login/perfil e upload/consulta/listagem de clips estão implementados. Ver README.txt para os comandos.
+
+!!!!! O que faria a seguir:
+1 - Feito: corrigir os imports que impediam o User Service de arrancar e confirmar os serviços com Docker Compose.
+2 - Feito: adicionar testes automatizados dos principais fluxos existentes.
+3 - Feito: autenticar escritas de clips, associar cada clip ao autor, pesquisar utilizadores, filtrar clips por utilizador, registar visualizações e ordenar por data, rating, visualizações ou interações.
+4 - Em progresso: o Interaction Service já guarda likes autenticados; faltam comentários, ratings e favoritos. Depois avançar para feeds, estatísticas, partilhas e notificações.
+
+
+Requisito		                                                                      |    Estado
+
+Visitantes veem e pesquisam conteúdos e utilizadores	                            |    GET públicos; pesquisa de utilizadores por gamertag e pesquisa de clips
+Perfil com username, descrição e conteúdos publicados	                         	  |    Perfil tem bio; clips listáveis por userId no Clip Service
+Conteúdos categorizados e ordenáveis (data, rating, visualizações, interações)		|    Filtros e ordenação implementados; visualizações registadas por endpoint próprio
+Feed personalizado para registados		                                            |    Falta: baseado em quem segues e nas categorias de interesse
+Comentar, avaliar (0 a 5 estrelas), likes	                                       	|    Likes persistidos no Interaction Service; comentários e ratings por implementar
+Listas de favoritos com nome personalizado		                                    |    Em falta. Precisa das tabelas lists e list_items
+Partilhar conteúdos com outros utilizadores e mensagens	Em falta. 	              |    Precisa de tabelas shares e messages
+Notificações (novos conteúdos)                                                  	|    Em falta. Push (por exemplo Firebase Cloud Messaging)
+Publicar a partir de dados locais ou gravação ao vivo	                        	  |    Muda a minha sugestão anterior: só guardar um URL não chega. Precisas de upload real de ficheiros (multipart + volume Docker)
+Gravações com GPS, acelerómetro, câmara	                                          |    O clip precisa de metadados: latitude/longitude, dados de sensores (JSON), duração
+Histórico e dashboard (visualizações, comentários, histograma de ratings)		      |    Previsto no stats-service, mas o histograma pede a contagem de ratings por estrela
+Seguir utilizadores		                                                            |    Previsto no user-service
+Degradação graciosa		                                                            |    Falta desenhar: timeouts, respostas parciais (por exemplo, o stats devolve o que conseguir se um serviço estiver em baixo)
+Offline e adaptação à conectividade (opcional)	                                  |    Na app, com cache local (Room/SQLite no Android)
+
+
+
+/////// Para testar a criação de um vídeo:
+- precisam de docker:
+sudo docker compose up --build -d user-service clip-service
+
+- para submeter:
+curl -i -X POST http://localhost:3002/api/clips \
+  -H 'Authorization: Bearer TOKEN' \
+  -F 'title=Clip de teste' \
+  -F 'category=gaming' \
+  -F 'durationSeconds=12.5' \
+  -F 'latitude=38.7' \
+  -F 'longitude=-9.1' \
+  -F 'sensorData={"accelerometer":{"x":0.1}}' \
+  -F 'video=@/caminho/para/video.mp4;type=video/mp4'
+
+- para abrir no browser:
+http://localhost:PORTA/uploads/URL DO VIDEO.mp4
+
+- para editar metadados:
+curl -i -X PATCH http://localhost:3002/api/clips/1 \
+  -H 'Authorization: Bearer TOKEN' \
+  -H 'Content-Type: application/json' \
+  -d '{"title":"Título atualizado"}'
+
+- para apagar o clip e o ficheiro:
+curl -i -X DELETE http://localhost:3002/api/clips/1 \
+  -H 'Authorization: Bearer TOKEN'
+
+- para registar uma visualização (chamar quando a reprodução começa):
+curl -i -X POST http://localhost:3002/api/clips/1/view
+
+- para listar clips de um utilizador, ordenar por visualizações:
+curl -i 'http://localhost:3002/api/clips?userId=ID_DO_UTILIZADOR&sort=views&order=desc'
+
+- para ordenar por rating ou interações:
+curl -i 'http://localhost:3002/api/clips?sort=rating&order=desc'
+curl -i 'http://localhost:3002/api/clips?sort=interactions&order=desc'
+
+- pesquisar utilizadores por gamertag:
+curl -i --get --data-urlencode 'q=Jogador' \
+  'http://localhost:3001/api/users?page=1&limit=20'
+
+
+
+/////// Para testar login e registo:
+- precisam de docker:
+sudo docker compose up --build -d user-service clip-service interaction-service
+sudo docker compose ps
+
+- para register Utilizador:
+curl -i -X POST http://localhost:3001/api/auth/register \
+  -H 'Content-Type: application/json' \
+  -d '{"gamertag":"JogadorTeste","email":"teste@example.com","password":"uma-password-segura","bio":"Olá!"}'
+
+- para fazer login:
+curl -i -X POST http://localhost:3001/api/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"teste@example.com","password":"uma-password-segura"}'
+
+- consultar perfil público(substitui "ID" pelo id devolvido no registo):
+curl -i http://localhost:3001/api/users/ID
+
+- para gostar de um clip (o clip tem de existir; substitui ID e TOKEN):
+curl -i -X POST http://localhost:3003/api/clips/ID/like \
+  -H 'Authorization: Bearer TOKEN'
+
+- para consultar se gostaste e a contagem pública:
+curl -i http://localhost:3003/api/clips/ID/like \
+  -H 'Authorization: Bearer TOKEN'
+curl -i http://localhost:3003/api/clips/ID/likes
+
+- para remover o teu like:
+curl -i -X DELETE http://localhost:3003/api/clips/ID/like \
+  -H 'Authorization: Bearer TOKEN'
+
+- editar bio (substituir <ID> e <TOKEN> pelos valores recebidos:)
+curl -i -X PATCH http://localhost:3001/api/users/ID\
+  -H 'Content-Type: application/json' \
+  -H 'Authorization: Bearer TOKEN' \
+  -d '{"bio":"A minha bio atualizada"}'
+
+- para ver se perfil persiste após reiniciar serviço
+sudo docker compose restart user-service
+curl -i http://localhost:3001/api/users/ID
