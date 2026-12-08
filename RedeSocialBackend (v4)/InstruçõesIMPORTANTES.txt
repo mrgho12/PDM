@@ -8,7 +8,8 @@ Já o clip-service encontra o PostgreSQL pelo nome clip-db na rede interna do Co
 
 Em resumo: um microsserviço é uma aplicação com uma responsabilidade específica; o contentor empacota e executa essa aplicação isoladamente; e o Compose liga os contentores de que ela depende. 
 A mensagem de arranque é um bom sinal, mas testar /health e as rotas confirma que o serviço e a base de dados estão a comunicar.
-
+curl -i http://localhost:3002/health
+sudo docker compose ps clip-service
 
 Implementei o registo, login e perfis persistidos no PostgreSQL do User Service.
 
@@ -136,3 +137,35 @@ curl -i -X PATCH http://localhost:3001/api/users/ID\
 - para ver se perfil persiste após reiniciar serviço
 sudo docker compose restart user-service
 curl -i http://localhost:3001/api/users/ID
+
+
+
+/////// para submeter clips e ver no android studio:
+sudo docker compose up --build -d user-service clip-service
+
+curl -i -X POST http://localhost:3001/api/auth/register \
+  -H 'Content-Type: application/json' \
+  -d '{"gamertag":"AndroidDemo","email":"android.demo@example.com","password":"TesteAndroid2026"}'
+
+TOKEN='cola_aqui_o_token'
+curl -i -X POST http://localhost:3002/api/clips \
+  -H "Authorization: Bearer $TOKEN" \
+  -F 'title=Clip de teste' \
+  -F 'category=gaming' \
+  -F 'description=O meu primeiro clip' \
+  -F 'video=@/caminho/absoluto/para/video.mp4;type=video/mp4'
+
+
+
+/////// para adicionar comentário num clip:
+curl -sS -X POST http://localhost:3001/api/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"android.demo@example.com","password":"TesteAndroid2026"}'
+
+TOKEN='O_TEU_TOKEN'
+curl -i -X POST http://localhost:3002/api/clips/123/comments \
+  -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"content":"Muito bom este clip!"}'
+
+curl -sS http://localhost:3002/api/clips/ID_DO_CLIP/comments

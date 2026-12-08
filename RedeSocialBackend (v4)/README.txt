@@ -43,6 +43,8 @@ Endpoints:
 - GET /api/clips (filtros `category` e `userId`; ordena com `sort=recent|rating|views|interactions`
   e `order=asc|desc`, ambos opcionais)
 - GET /api/clips/:id
+- GET /api/clips/:id/comments (público; devolve `{ "comments": [...] }`, mais recentes primeiro)
+- POST /api/clips/:id/comments (requer token; JSON com `content` até 500 caracteres)
 - POST /api/clips/:id/view (regista uma visualização; chamar quando a reprodução começa)
 - PATCH /api/clips/:id e DELETE /api/clips/:id (requer token do autor)
 - PATCH /internal/clips/:id/counters (atualização interna de likes, comentários e ratings;

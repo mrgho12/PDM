@@ -110,6 +110,38 @@ test('exige autenticação e limita criação, atualização e remoção ao auto
     assert.equal(clip.duration_seconds, '12.5');
     assert.match(clip.video_url, /^\/uploads\/[0-9a-f-]+\.mp4$/i);
 
+    const emptyCommentsResponse = await fetch(`${baseUrl}/api/clips/${clipId}/comments`);
+    assert.equal(emptyCommentsResponse.status, 200);
+    assert.deepEqual((await emptyCommentsResponse.json()).comments, []);
+
+    const missingClipCommentsResponse = await fetch(`${baseUrl}/api/clips/0/comments`);
+    assert.equal(missingClipCommentsResponse.status, 404);
+
+    for (const content of ['Primeiro comentário', 'Comentário mais recente']) {
+      const createCommentResponse = await fetch(
+        `${baseUrl}/api/clips/${clipId}/comments`,
+        {
+          method: 'POST',
+          headers: {
+            authorization: `Bearer ${owner.token}`,
+            'content-type': 'application/json',
+          },
+          body: JSON.stringify({ content }),
+        },
+      );
+      assert.equal(createCommentResponse.status, 201);
+      assert.equal((await createCommentResponse.json()).content, content);
+    }
+
+    const commentsResponse = await fetch(`${baseUrl}/api/clips/${clipId}/comments`);
+    assert.equal(commentsResponse.status, 200);
+    const comments = (await commentsResponse.json()).comments;
+    assert.deepEqual(comments.map((comment) => comment.content), [
+      'Comentário mais recente',
+      'Primeiro comentário',
+    ]);
+    assert.ok(comments.every((comment) => comment.user_id === owner.user.id));
+
     const firstView = await fetch(`${baseUrl}/api/clips/${clipId}/view`, { method: 'POST' });
     assert.equal(firstView.status, 200);
     assert.equal((await firstView.json()).views, 1);

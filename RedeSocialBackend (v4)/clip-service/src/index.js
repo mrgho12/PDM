@@ -329,6 +329,30 @@ app.post('/api/clips/:clipId/comments', requireAuth, async (req, res, next) => {
   }
 });
 
+app.get('/api/clips/:clipId/comments', async (req, res, next) => {
+  if (!/^\d+$/.test(req.params.clipId)) {
+    return res.status(400).json({ error: 'O id do clip tem de ser numérico.' });
+  }
+
+  try {
+    const clip = await pool.query('SELECT 1 FROM clips WHERE id = $1', [req.params.clipId]);
+    if (clip.rowCount === 0) {
+      return res.status(404).json({ error: 'Clip não encontrado.' });
+    }
+
+    const result = await pool.query(
+      `SELECT id, clip_id, user_id, content, created_at
+       FROM comments
+       WHERE clip_id = $1
+       ORDER BY created_at DESC, id DESC`,
+      [req.params.clipId],
+    );
+    res.json({ comments: result.rows });
+  } catch (error) {
+    next(error);
+  }
+});
+
 app.get('/api/clips', async (req, res, next) => {
   try {
     const { category, userId, sort: sortValue, order: orderValue } = req.query;
@@ -755,14 +779,15 @@ async function initializeDatabase() {
       await pool.query('CREATE INDEX IF NOT EXISTS clips_views_idx ON clips (views DESC)');
       await pool.query('CREATE INDEX IF NOT EXISTS clips_rating_idx ON clips (rating_avg DESC)');
 
-      await pool.query('
+      await pool.query(`
         CREATE TABLE IF NOT EXISTS comments (
         id SERIAL PRIMARY KEY,
         clip_id INTEGER NOT NULL REFERENCES clips(id) ON DELETE CASCADE,
         user_id TEXT NOT NULL,
         content TEXT NOT NULL,
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-      ');
+      )
+      `);
 
       await pool.query(
         'CREATE INDEX IF NOT EXISTS comments_clip_created_at_idx ON comments (clip_id, created_at DESC)',
