@@ -283,6 +283,52 @@ app.post('/api/clips/:id/view', async (req, res, next) => {
   }
 });
 
+app.post('/api/clips/:clipId/comments', requireAuth, async (req, res, next) => {
+  if (!/^\d+$/.test(req.params.clipId)) {
+    return res.status(400).json({ error: 'O id do clip tem de ser numérico.' });
+  }
+
+  const client = await pool.connect();
+  try {
+    const body = req.body || {};
+    if (!isObject(body)) {
+      throw new HttpError(400, 'O corpo do pedido tem de ser um objeto.');
+    }
+    const content = requireText(body.content, 'content');
+    if (content.length > 500) {
+      throw new HttpError(400, 'content não pode ter mais de 500 caracteres.');
+    }
+
+    await client.query('BEGIN');
+
+    // Incrementa o contador; se o clip não existir, rowCount fica a 0
+    const clip = await client.query(
+      'UPDATE clips SET comments_count = comments_count + 1 WHERE id = $1 RETURNING id',
+      [req.params.clipId],
+    );
+    if (clip.rowCount === 0) {
+      throw new HttpError(404, 'Clip não encontrado.');
+    }
+
+    const comment = await client.query(
+      `INSERT INTO comments (clip_id, user_id, content)
+       VALUES ($1, $2, $3)
+       RETURNING id, clip_id, user_id, content, created_at`,
+      [req.params.clipId, req.user.id, content],
+    );
+
+    await client.query('COMMIT');
+    res.status(201).json(comment.rows[0]);
+
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    next(error);
+
+  } finally {
+    client.release();
+  }
+});
+
 app.get('/api/clips', async (req, res, next) => {
   try {
     const { category, userId, sort: sortValue, order: orderValue } = req.query;
@@ -354,6 +400,75 @@ app.get('/api/clips/:id', async (req, res, next) => {
     next(error);
   }
 });
+
+app.get('/api/clips/:clipId/stats', async (req, res, next) => {
+  if (!/^\d+$/.test(req.params.clipId)) {
+    return res.status(400).json({ error: 'O id do clip tem de ser numérico.' });
+  }
+
+  try {
+    const result = await pool.query(
+      `SELECT id, views, likes_count, rating_count, rating_avg
+       FROM clips WHERE id = $1`,
+      [req.params.clipId],
+    );
+    if (result.rowCount === 0) {
+      return res.status(404).json({ error: 'Clip não encontrado.' });
+    }
+
+    const clip = result.rows[0];
+    res.json({
+      clipId: clip.id,
+      views: clip.views,
+      likes: clip.likes_count,
+      ratingCount: clip.rating_count,
+      ratingAvg: Number(clip.rating_avg),
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+
+app.get('/api/users/:userId/dashboard', requireAuth, async (req, res, next) => {
+  const { userId } = req.params;
+
+  if (userId !== req.user.id) {
+    return res.status(403).json({ error: 'Só podes ver o teu próprio dashboard.' });
+  }
+
+  try {
+    const [totals, topClip] = await Promise.all([
+      pool.query(
+        `SELECT COUNT(*)::int                  AS total_clips,
+                COALESCE(SUM(views), 0)::int       AS total_views,
+                COALESCE(SUM(likes_count), 0)::int AS total_likes
+         FROM clips WHERE user_id = $1`,
+        [userId],
+      ),
+      pool.query(
+        `SELECT id, title, views
+         FROM clips WHERE user_id = $1
+         ORDER BY views DESC, id DESC
+         LIMIT 1`,
+        [userId],
+      ),
+    ]);
+
+    const t = totals.rows[0];
+    res.json({
+      userId,
+      totalClips: t.total_clips,
+      totalViews: t.total_views,
+      totalLikes: t.total_likes,
+      mostViewedClip: topClip.rows[0] ?? null,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+
 
 app.patch('/internal/clips/:id/counters', async (req, res, next) => {
   if (req.get('x-internal-key') !== internalApiKey) {
@@ -639,6 +754,21 @@ async function initializeDatabase() {
       );
       await pool.query('CREATE INDEX IF NOT EXISTS clips_views_idx ON clips (views DESC)');
       await pool.query('CREATE INDEX IF NOT EXISTS clips_rating_idx ON clips (rating_avg DESC)');
+
+      await pool.query('
+        CREATE TABLE IF NOT EXISTS comments (
+        id SERIAL PRIMARY KEY,
+        clip_id INTEGER NOT NULL REFERENCES clips(id) ON DELETE CASCADE,
+        user_id TEXT NOT NULL,
+        content TEXT NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      ');
+
+      await pool.query(
+        'CREATE INDEX IF NOT EXISTS comments_clip_created_at_idx ON comments (clip_id, created_at DESC)',
+      );
+
+
       return;
     } catch (error) {
       console.error('Não foi possível inicializar a base de dados de clips; nova tentativa em 2 segundos:', error);
