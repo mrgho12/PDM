@@ -6,22 +6,25 @@
 package com.example.redesocialfrontend.clipsnap.app.ui
 
 import android.net.Uri
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
-import androidx.compose.foundation.background
 import com.example.redesocialfrontend.clipsnap.app.data.Clip
 
 @Suppress("unused")
@@ -29,7 +32,9 @@ import com.example.redesocialfrontend.clipsnap.app.data.Clip
 fun FeedScreen(
     viewModel: ClipViewModel,
     currentUserId: String,
-    userToken: String? = null
+    userToken: String? = null,
+    onOpenUserProfile: (String) -> Unit = {},
+    onOpenPublishScreen: () -> Unit = {}
 ) {
     val clips by viewModel.clips.collectAsState()
     val userNames by viewModel.userNames.collectAsState()
@@ -39,6 +44,25 @@ fun FeedScreen(
     val isLoading by viewModel.isLoading.collectAsState()
     val errorMessage by viewModel.errorMessage.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
+
+    var isSearchOpen by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
+    var activeSearchFilter by remember { mutableStateOf("") }
+
+    val filteredClips = remember(clips, activeSearchFilter, userNames) {
+        val query = activeSearchFilter.trim().lowercase()
+        if (query.isBlank()) {
+            clips
+        } else {
+            clips.filter { clip ->
+                val titleMatch = clip.title.lowercase().contains(query)
+                val descMatch = clip.description?.lowercase()?.contains(query) == true
+                val catMatch = clip.category.lowercase().contains(query)
+                val authorMatch = userNames[clip.userId]?.lowercase()?.contains(query) == true
+                titleMatch || descMatch || catMatch || authorMatch
+            }
+        }
+    }
 
     LaunchedEffect(userToken) {
         viewModel.loadClips(userToken = userToken)
@@ -57,7 +81,15 @@ fun FeedScreen(
         containerColor = Color(0xFF121212),
         topBar = {
             TopAppBar(
-                title = { Text("ClipSnap Feed", color = Color.White) },
+                title = { Text("Feed", color = Color.White) },
+                actions = {
+                    TextButton(onClick = onOpenPublishScreen) {
+                        Text("➕ Publicar", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+                    }
+                    TextButton(onClick = { onOpenUserProfile(currentUserId) }) {
+                        Text("👤 Meu Perfil", color = MaterialTheme.colorScheme.primary)
+                    }
+                },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = Color(0xFF1E1E1E),
                 ),
@@ -82,19 +114,19 @@ fun FeedScreen(
                     color = Color(0xFFFF6B6B),
                     modifier = Modifier.align(Alignment.Center).padding(16.dp)
                 )
-            } else if (clips.isEmpty()) {
+            } else if (filteredClips.isEmpty()) {
                 Text(
-                    text = "Nenhum clip encontrado. Publica o primeiro clip!",
+                    text = if (activeSearchFilter.isNotBlank()) "Nenhum clip encontrado para \"$activeSearchFilter\"." else "Nenhum clip encontrado.",
                     color = Color.LightGray,
                     modifier = Modifier.align(Alignment.Center).padding(16.dp)
                 )
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(16.dp),
+                    contentPadding = PaddingValues(top = 16.dp, start = 16.dp, end = 16.dp, bottom = 80.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    items(clips) { clip ->
+                    items(filteredClips) { clip ->
                         val likeState = likeStates[clip.id] ?: ClipLikeState()
                         val clipComments = commentsState[clip.id] ?: emptyList()
                         val isCommentsLoading = clip.id in loadingComments
@@ -121,8 +153,79 @@ fun FeedScreen(
                             },
                             onAddComment = { text ->
                                 viewModel.addComment(clip.id, text, userToken)
-                            }
+                            },
+                            onOpenUserProfile = onOpenUserProfile
                         )
+                    }
+                }
+            }
+
+            // Fixed Floating Search Button (Bottom-Right)
+            if (!isSearchOpen) {
+                ExtendedFloatingActionButton(
+                    onClick = { isSearchOpen = true },
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = Color.White,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(16.dp)
+                ) {
+                    Text("Search 🔍", style = MaterialTheme.typography.labelLarge)
+                }
+            }
+
+            // Search Bar Overlay (Bottom-Center)
+            if (isSearchOpen) {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF282828)),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(16.dp)
+                        .fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            placeholder = { Text("Pesquisar user ou clip...", color = Color.Gray) },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            keyboardActions = KeyboardActions(
+                                onSearch = {
+                                    activeSearchFilter = searchQuery.trim()
+                                    isSearchOpen = false
+                                }
+                            ),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = Color.White,
+                                unfocusedTextColor = Color.White,
+                                focusedBorderColor = MaterialTheme.colorScheme.primary,
+                                unfocusedBorderColor = Color.Gray
+                            )
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        IconButton(
+                            onClick = {
+                                activeSearchFilter = searchQuery.trim()
+                                isSearchOpen = false
+                            }
+                        ) {
+                            Text("🔍", style = MaterialTheme.typography.titleLarge)
+                        }
+                        IconButton(
+                            onClick = {
+                                searchQuery = ""
+                                activeSearchFilter = ""
+                                isSearchOpen = false
+                            }
+                        ) {
+                            Text("✕", style = MaterialTheme.typography.titleLarge, color = Color(0xFFFF6B6B))
+                        }
                     }
                 }
             }
@@ -142,7 +245,8 @@ fun ClipCard(
     onLikeClick: () -> Unit,
     onViewRecorded: () -> Unit,
     onToggleComments: (Boolean) -> Unit,
-    onAddComment: (String) -> Unit
+    onAddComment: (String) -> Unit,
+    onOpenUserProfile: (String) -> Unit = {}
 ) {
     var isCommentsExpanded by remember { mutableStateOf(false) }
     var newCommentText by remember { mutableStateOf("") }
@@ -172,7 +276,7 @@ fun ClipCard(
                     modifier = Modifier.weight(1f)
                 )
                 TextButton(
-                    onClick = { /* Placeholder button to open user profile in future */ }
+                    onClick = { onOpenUserProfile(clip.userId) }
                 ) {
                     Text(
                         text = "@$publisherName",
@@ -222,6 +326,13 @@ fun ClipCard(
                 )
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    /*val trashEmoji = String(Character.toChars(0x1F5D1))
+                    OutlinedButton(onClick = {
+                        isCommentsExpanded = !isCommentsExpanded
+                        onToggleComments(isCommentsExpanded)
+                    }) {
+                        Text("$trashEmoji Delete", color = Color.White)
+                    }*/
                     OutlinedButton(onClick = {
                         isCommentsExpanded = !isCommentsExpanded
                         onToggleComments(isCommentsExpanded)

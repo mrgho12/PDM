@@ -1,11 +1,20 @@
 package com.example.redesocialfrontend.clipsnap.app.data
 
 import com.google.gson.annotations.SerializedName
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.MultipartBody
+import okhttp3.RequestBody
 import okhttp3.ResponseBody
 import retrofit2.Response
 import retrofit2.http.*
 
-data class User(val id: String, val gamertag: String, val bio: String?)
+data class User(
+    val id: String,
+    val gamertag: String,
+    val bio: String?,
+    @SerializedName("created_at") val createdAt: String? = null,
+    val clips: List<Clip>? = emptyList()
+)
 data class AuthResponse(val user: User, val token: String)
 
 data class Clip(
@@ -69,6 +78,16 @@ interface ClipApiService {
         @Header("Authorization") token: String,
         @Body body: Map<String, String>
     ): Response<Comment>
+
+    @Multipart
+    @POST("/api/clips")
+    suspend fun uploadClip(
+        @Header("Authorization") token: String,
+        @Part("title") title: RequestBody,
+        @Part("category") category: RequestBody,
+        @Part("description") description: RequestBody,
+        @Part video: MultipartBody.Part
+    ): Response<Clip>
 }
 
 interface InteractionApiService {
