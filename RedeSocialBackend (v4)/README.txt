@@ -77,13 +77,16 @@ Endpoints (porta 3001):
 - POST /api/auth/register (JSON: gamertag, email, password; bio opcional)
 - POST /api/auth/login (JSON: email, password)
 - GET /api/users?q=<texto>&page=1&limit=20 (pesquisa pública por gamertag; limit máximo 50)
-- GET /api/users/:id (perfil público)
+- GET /api/users/:id (perfil público, incluindo `clips` publicados por esse utilizador)
 - PATCH /api/users/:id (gamertag e/ou bio; requer `Authorization: Bearer <token>`)
 
 O registo e o login devolvem `{ "user": {...}, "token": "..." }`. A palavra-passe
 tem de ter entre 8 e 128 caracteres; o gamertag aceita 3 a 30 letras, números,
 `_` ou `-`. Emails e gamertags não podem repetir (sem distinção entre maiúsculas
 e minúsculas). O perfil público nunca inclui email nem hash da palavra-passe.
+O endpoint do perfil devolve também `clips`, uma lista dos clips publicados pelo
+utilizador, obtida do Clip Service. Se o Clip Service estiver indisponível, o
+perfil responde com HTTP 503 em vez de devolver uma lista incompleta.
 
 Para produção, define `JWT_SECRET` como um valor aleatório com pelo menos 32
 bytes; o valor predefinido do Compose serve apenas para desenvolvimento.
@@ -152,3 +155,6 @@ curl -i -X POST http://localhost:3002/api/clips \
 
 Usar id do clip acima para registar uma view:
 curl -i -X POST http://localhost:3002/api/clips/ID_DO_CLIP/view
+
+Para ver os clips de um user específico:
+curl -i http://localhost:3001/api/users/ID_DO_USER

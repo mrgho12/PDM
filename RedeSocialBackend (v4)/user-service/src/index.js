@@ -16,6 +16,7 @@ const pool = new Pool({
 });
 
 const jwtSecret = process.env.JWT_SECRET;
+const clipServiceUrl = (process.env.CLIP_SERVICE_URL || 'http://localhost:3002').replace(/\/+$/, '');
 const scrypt = promisify(crypto.scrypt);
 const passwordKeyLength = 64;
 const tokenLifetimeSeconds = 7 * 24 * 60 * 60;
@@ -88,6 +89,38 @@ function publicProfile(user) {
     bio: user.bio,
     createdAt: user.created_at,
   };
+}
+
+async function getPublishedClips(userId) {
+  let response;
+  try {
+    response = await fetch(
+      `${clipServiceUrl}/api/clips?userId=${encodeURIComponent(userId)}`,
+      { signal: AbortSignal.timeout(3000) },
+    );
+  } catch (error) {
+    console.error('Não foi possível contactar o Clip Service:', error);
+    throw new HttpError(503, 'O Clip Service não está disponível.');
+  }
+
+  if (!response.ok) {
+    console.error(`O Clip Service respondeu com HTTP ${response.status} ao listar clips.`);
+    throw new HttpError(502, 'Não foi possível carregar os clips do utilizador.');
+  }
+
+  let clips;
+  try {
+    clips = await response.json();
+  } catch (error) {
+    console.error('O Clip Service devolveu uma resposta inválida ao listar clips:', error);
+    throw new HttpError(502, 'Não foi possível carregar os clips do utilizador.');
+  }
+  if (!Array.isArray(clips)) {
+    console.error('O Clip Service devolveu uma lista de clips inválida.');
+    throw new HttpError(502, 'Não foi possível carregar os clips do utilizador.');
+  }
+
+  return clips;
 }
 
 async function hashPassword(password) {
@@ -309,7 +342,9 @@ app.get('/api/users/:id', async (req, res, next) => {
     if (result.rowCount === 0) {
       return res.status(404).json({ error: 'Utilizador não encontrado.' });
     }
-    res.json(publicProfile(result.rows[0]));
+    const user = result.rows[0];
+    const clips = await getPublishedClips(user.id);
+    res.json({ ...publicProfile(user), clips });
   } catch (error) {
     next(error);
   }

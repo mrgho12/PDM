@@ -4,6 +4,8 @@ const { test } = require('node:test');
 const { Pool } = require('pg');
 
 const baseUrl = process.env.USER_SERVICE_URL || 'http://127.0.0.1:3001';
+const clipServiceUrl = process.env.CLIP_SERVICE_URL
+  || (process.env.DB_HOST ? 'http://clip-service:3002' : 'http://127.0.0.1:3002');
 const testDb = new Pool({
   host: process.env.TEST_DB_HOST || process.env.DB_HOST || '127.0.0.1',
   port: Number(process.env.TEST_DB_PORT || process.env.DB_PORT) || 5432,
@@ -25,6 +27,8 @@ test('regista, autentica, consulta e atualiza um perfil', async () => {
   const email = `test-${suffix}@example.test`;
   const gamertag = `test_${suffix.slice(0, 20)}`;
   let userId;
+  let token;
+  let clipId;
 
   try {
     const registration = await postJson('/api/auth/register', {
@@ -52,10 +56,39 @@ test('regista, autentica, consulta e atualiza um perfil', async () => {
     const loggedIn = await login.json();
     assert.equal(loggedIn.user.id, userId);
     assert.equal(typeof loggedIn.token, 'string');
+    token = loggedIn.token;
+
+    const emptyProfileResponse = await fetch(`${baseUrl}/api/users/${userId}`);
+    assert.equal(emptyProfileResponse.status, 200);
+    assert.deepEqual((await emptyProfileResponse.json()).clips, []);
+
+    const createClipResponse = await fetch(`${clipServiceUrl}/api/clips`, {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${token}`,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({
+        title: 'Clip do perfil de integração',
+        category: 'profile-integration-test',
+        videoUrl: `https://example.test/${suffix}.mp4`,
+      }),
+    });
+    assert.equal(createClipResponse.status, 201);
+    const createdClip = await createClipResponse.json();
+    clipId = createdClip.id;
 
     const publicProfileResponse = await fetch(`${baseUrl}/api/users/${userId}`);
     assert.equal(publicProfileResponse.status, 200);
-    assert.deepEqual(await publicProfileResponse.json(), registered.user);
+    const publicProfile = await publicProfileResponse.json();
+    assert.deepEqual({
+      id: publicProfile.id,
+      gamertag: publicProfile.gamertag,
+      bio: publicProfile.bio,
+      createdAt: publicProfile.createdAt,
+    }, registered.user);
+    assert.deepEqual(publicProfile.clips.map((clip) => clip.id), [clipId]);
+    assert.equal(publicProfile.clips[0].user_id, userId);
 
     const searchResponse = await fetch(
       `${baseUrl}/api/users?q=${encodeURIComponent(gamertag.slice(0, 12))}&page=1&limit=5`,
@@ -104,9 +137,22 @@ test('regista, autentica, consulta e atualiza um perfil', async () => {
     });
     assert.equal(invalidLogin.status, 401);
   } finally {
-    if (userId) {
-      await testDb.query('DELETE FROM users WHERE id = $1', [userId]);
+    try {
+      if (clipId && token) {
+        const deleteClipResponse = await fetch(`${clipServiceUrl}/api/clips/${clipId}`, {
+          method: 'DELETE',
+          headers: { authorization: `Bearer ${token}` },
+        });
+        assert.equal(deleteClipResponse.status, 204);
+      }
+    } finally {
+      try {
+        if (userId) {
+          await testDb.query('DELETE FROM users WHERE id = $1', [userId]);
+        }
+      } finally {
+        await testDb.end();
+      }
     }
-    await testDb.end();
   }
 });

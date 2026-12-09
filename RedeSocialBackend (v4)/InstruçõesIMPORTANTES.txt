@@ -14,7 +14,7 @@ sudo docker compose ps clip-service
 Implementei o registo, login e perfis persistidos no PostgreSQL do User Service.
 
 POST /api/auth/register cria a conta e devolve perfil e JWT; POST /api/auth/login valida as credenciais.
-GET /api/users/:id consulta o perfil público; PATCH /api/users/:id permite ao utilizador autenticado editar o próprio gamertag e bio.
+GET /api/users/:id consulta o perfil público e inclui os clips publicados pelo utilizador; PATCH /api/users/:id permite ao utilizador autenticado editar o próprio gamertag e bio.
 As palavras-passe são guardadas com hash scrypt; email e gamertag não podem duplicar. O perfil público não expõe email nem hash.
 Adicionei um volume Docker para preservar a base de dados e documentei os endpoints e a configuração em README.txt.
 Validação: sintaxe e Compose verificados; testei registo, login, credenciais inválidas, duplicados, autorização e persistência após reiniciar o serviço. Para iniciar: docker compose up --build -d user-service. O JWT_SECRET predefinido é apenas para desenvolvimento; define um segredo próprio em produção.
@@ -114,6 +114,7 @@ curl -i -X POST http://localhost:3001/api/auth/login \
 
 - consultar perfil público(substitui "ID" pelo id devolvido no registo):
 curl -i http://localhost:3001/api/users/ID
+O perfil devolve também a lista `clips`, com os clips publicados por esse utilizador.
 
 - para gostar de um clip (o clip tem de existir; substitui ID e TOKEN):
 curl -i -X POST http://localhost:3003/api/clips/ID/like \

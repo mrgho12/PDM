@@ -14,8 +14,10 @@ services:
       - DB_USER=admin
       - DB_PASSWORD=secret
       - JWT_SECRET=${JWT_SECRET:-development-only-change-this-secret}
+      - CLIP_SERVICE_URL=http://clip-service:3002
     depends_on:
       - user-db
+      - clip-service
 
   user-db:
     image: postgres:15-alpine
