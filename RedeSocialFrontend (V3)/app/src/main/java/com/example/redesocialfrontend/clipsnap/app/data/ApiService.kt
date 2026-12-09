@@ -21,11 +21,15 @@ data class Clip(
 
 data class Comment(
     val id: Int,
-    val clipId: String,
-    val userId: String,
-    val gamertag: String,
+    @SerializedName("clip_id") val clipId: Any?,
+    @SerializedName("user_id") val userId: String?,
+    val gamertag: String?,
     val content: String,
-    val createdAt: String
+    @SerializedName("created_at") val createdAt: String?
+)
+
+data class CommentsResponse(
+    val comments: List<Comment>
 )
 
 data class LikeStateResponse(
@@ -55,6 +59,16 @@ interface ClipApiService {
 
     @GET("/api/clips/{id}")
     suspend fun getClip(@Path("id") id: String): Response<Clip>
+
+    @GET("/api/clips/{clipId}/comments")
+    suspend fun getComments(@Path("clipId") clipId: String): Response<CommentsResponse>
+
+    @POST("/api/clips/{clipId}/comments")
+    suspend fun addComment(
+        @Path("clipId") clipId: String,
+        @Header("Authorization") token: String,
+        @Body body: Map<String, String>
+    ): Response<Comment>
 }
 
 interface InteractionApiService {

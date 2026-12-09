@@ -77,8 +77,17 @@ class ClipViewModel : ViewModel() {
     private val _clips = MutableStateFlow<List<Clip>>(emptyList())
     val clips: StateFlow<List<Clip>> = _clips.asStateFlow()
 
+    private val _userNames = MutableStateFlow<Map<String, String>>(emptyMap())
+    val userNames: StateFlow<Map<String, String>> = _userNames.asStateFlow()
+
     private val _likeStates = MutableStateFlow<Map<String, ClipLikeState>>(emptyMap())
     val likeStates: StateFlow<Map<String, ClipLikeState>> = _likeStates.asStateFlow()
+
+    private val _commentsState = MutableStateFlow<Map<String, List<Comment>>>(emptyMap())
+    val commentsState: StateFlow<Map<String, List<Comment>>> = _commentsState.asStateFlow()
+
+    private val _loadingComments = MutableStateFlow<Set<String>>(emptySet())
+    val loadingComments: StateFlow<Set<String>> = _loadingComments.asStateFlow()
 
     private val _isLoading = MutableStateFlow(false)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
@@ -94,6 +103,21 @@ class ClipViewModel : ViewModel() {
         loadClips()
     }
 
+    fun fetchUserName(userId: String) {
+        if (userId.isBlank() || _userNames.value.containsKey(userId)) return
+        viewModelScope.launch {
+            try {
+                val response = userApi.getUserProfile(userId)
+                if (response.isSuccessful) {
+                    val profile = response.body()
+                    if (profile != null && profile.gamertag.isNotBlank()) {
+                        _userNames.value = _userNames.value + (userId to profile.gamertag)
+                    }
+                }
+            } catch (_: Exception) {}
+        }
+    }
+
     fun loadClips(category: String? = null, userToken: String? = null) {
         viewModelScope.launch {
             _isLoading.value = true
@@ -104,7 +128,9 @@ class ClipViewModel : ViewModel() {
                     val fetchedClips = response.body() ?: emptyList()
                     _clips.value = fetchedClips
                     fetchedClips.forEach { clip ->
+                        fetchUserName(clip.userId)
                         loadLikeDetails(clip.id, userToken)
+                        loadComments(clip.id)
                     }
                 } else {
                     _errorMessage.value = "Erro ao carregar clips: ${response.code()}"
@@ -113,6 +139,47 @@ class ClipViewModel : ViewModel() {
                 _errorMessage.value = "Exceção ao carregar clips: ${e.localizedMessage}"
             } finally {
                 _isLoading.value = false
+            }
+        }
+    }
+
+    fun loadComments(clipId: String) {
+        viewModelScope.launch {
+            _loadingComments.value = _loadingComments.value + clipId
+            try {
+                val response = clipApi.getComments(clipId)
+                if (response.isSuccessful) {
+                    val comments = response.body()?.comments ?: emptyList()
+                    _commentsState.value = _commentsState.value + (clipId to comments)
+                    comments.forEach { comment ->
+                        comment.userId?.let { fetchUserName(it) }
+                    }
+                }
+            } catch (_: Exception) {
+            } finally {
+                _loadingComments.value = _loadingComments.value - clipId
+            }
+        }
+    }
+
+    fun addComment(clipId: String, content: String, userToken: String?) {
+        if (userToken.isNullOrBlank()) {
+            _errorMessage.value = "Utilizador não autenticado (token em falta)."
+            return
+        }
+
+        val authHeader = if (userToken.startsWith("Bearer ", ignoreCase = true)) userToken else "Bearer $userToken"
+
+        viewModelScope.launch {
+            try {
+                val response = clipApi.addComment(clipId, authHeader, mapOf("content" to content))
+                if (response.isSuccessful) {
+                    loadComments(clipId)
+                } else {
+                    _errorMessage.value = "Erro ao enviar comentário: ${response.code()}"
+                }
+            } catch (e: Exception) {
+                _errorMessage.value = "Erro ao enviar comentário: ${e.localizedMessage}"
             }
         }
     }
