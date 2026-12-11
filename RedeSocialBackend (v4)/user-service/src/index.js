@@ -343,8 +343,21 @@ app.get('/api/users/:id', async (req, res, next) => {
       return res.status(404).json({ error: 'Utilizador não encontrado.' });
     }
     const user = result.rows[0];
-    const clips = await getPublishedClips(user.id);
-    res.json({ ...publicProfile(user), clips });
+    const [clips, counts] = await Promise.all([
+      getPublishedClips(user.id),
+      pool.query(
+        `SELECT
+           (SELECT COUNT(*)::int FROM follows WHERE followee_id = $1) AS followers,
+           (SELECT COUNT(*)::int FROM follows WHERE follower_id = $1) AS following`,
+        [user.id],
+      ),
+    ]);
+    res.json({
+      ...publicProfile(user),
+      followersCount: counts.rows[0].followers,
+      followingCount: counts.rows[0].following,
+      clips,
+    });
   } catch (error) {
     next(error);
   }
@@ -386,6 +399,98 @@ app.patch('/api/users/:id', authenticate, async (req, res, next) => {
   }
 });
 
+// ---------- Seguir utilizadores ----------
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function getUserId(value) {
+  if (!uuidPattern.test(value)) {
+    const error = new Error('O id do utilizador tem de ser um UUID válido.');
+    error.status = 400;
+    throw error;
+  }
+  return value.toLowerCase();
+}
+
+async function listFollows(sql, userId, res, next) {
+  try {
+    const id = getUserId(userId);
+    const result = await pool.query(sql, [id]);
+    res.json({ users: result.rows.map(publicProfile) });
+  } catch (error) {
+    if (error.status) return res.status(error.status).json({ error: error.message });
+    next(error);
+  }
+}
+
+// Utilizadores que seguem :id
+app.get('/api/users/:id/followers', (req, res, next) =>
+  listFollows(
+    `SELECT u.id, u.gamertag, u.bio, u.created_at FROM follows f
+     JOIN users u ON u.id = f.follower_id
+     WHERE f.followee_id = $1 ORDER BY f.created_at DESC`,
+    req.params.id, res, next,
+  ));
+
+// Utilizadores seguidos por :id
+app.get('/api/users/:id/following', (req, res, next) =>
+  listFollows(
+    `SELECT u.id, u.gamertag, u.bio, u.created_at FROM follows f
+     JOIN users u ON u.id = f.followee_id
+     WHERE f.follower_id = $1 ORDER BY f.created_at DESC`,
+    req.params.id, res, next,
+  ));
+
+// O utilizador autenticado segue :id?
+app.get('/api/users/:id/follow', authenticate, async (req, res, next) => {
+  try {
+    const id = getUserId(req.params.id);
+    const result = await pool.query(
+      'SELECT 1 FROM follows WHERE follower_id = $1 AND followee_id = $2',
+      [req.auth.userId, id],
+    );
+    res.json({ userId: id, following: result.rowCount > 0 });
+  } catch (error) {
+    if (error.status) return res.status(error.status).json({ error: error.message });
+    next(error);
+  }
+});
+
+app.post('/api/users/:id/follow', authenticate, async (req, res, next) => {
+  try {
+    const id = getUserId(req.params.id);
+    if (id === req.auth.userId.toLowerCase()) {
+      return res.status(400).json({ error: 'Não te podes seguir a ti próprio.' });
+    }
+    const exists = await pool.query('SELECT 1 FROM users WHERE id = $1', [id]);
+    if (exists.rowCount === 0) {
+      return res.status(404).json({ error: 'Utilizador não encontrado.' });
+    }
+    await pool.query(
+      `INSERT INTO follows (follower_id, followee_id) VALUES ($1, $2)
+       ON CONFLICT DO NOTHING`,
+      [req.auth.userId, id],
+    );
+    res.status(201).json({ userId: id, following: true });
+  } catch (error) {
+    if (error.status) return res.status(error.status).json({ error: error.message });
+    next(error);
+  }
+});
+
+app.delete('/api/users/:id/follow', authenticate, async (req, res, next) => {
+  try {
+    const id = getUserId(req.params.id);
+    await pool.query('DELETE FROM follows WHERE follower_id = $1 AND followee_id = $2', [
+      req.auth.userId,
+      id,
+    ]);
+    res.status(204).end();
+  } catch (error) {
+    if (error.status) return res.status(error.status).json({ error: error.message });
+    next(error);
+  }
+});
+
 app.use((error, req, res, next) => {
   if (res.headersSent) {
     return next(error);
@@ -422,6 +527,16 @@ async function initializeDatabase() {
       await pool.query(
         'CREATE UNIQUE INDEX IF NOT EXISTS users_gamertag_lower_unique_idx ON users (LOWER(gamertag))',
       );
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS follows (
+          follower_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          followee_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          PRIMARY KEY (follower_id, followee_id),
+          CHECK (follower_id <> followee_id)
+        )
+      `);
+      await pool.query('CREATE INDEX IF NOT EXISTS follows_followee_idx ON follows (followee_id)');
       return;
     } catch (error) {
       console.error('Não foi possível inicializar a base de dados de utilizadores; nova tentativa em 2 segundos:', error);

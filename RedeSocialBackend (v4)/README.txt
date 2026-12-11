@@ -158,3 +158,46 @@ curl -i -X POST http://localhost:3002/api/clips/ID_DO_CLIP/view
 
 Para ver os clips de um user específico:
 curl -i http://localhost:3001/api/users/ID_DO_USER
+==================== Funcionalidades adicionadas (dez/2026) ====================
+
+User Service (3001) - seguir utilizadores
+  GET    /api/users/:id/followers        seguidores de :id
+  GET    /api/users/:id/following        utilizadores seguidos por :id
+  GET    /api/users/:id/follow           (auth) o utilizador autenticado segue :id?
+  POST   /api/users/:id/follow           (auth) seguir
+  DELETE /api/users/:id/follow           (auth) deixar de seguir
+  GET /api/users/:id passa a incluir followersCount e followingCount.
+
+Clip Service (3002)
+  GET    /api/categories                 categorias e número de clips em cada uma
+
+Interaction Service (3003)
+  Ratings (1 a 5 estrelas, um por utilizador e clip; atualiza rating_count/rating_sum no Clip Service)
+    PUT    /api/clips/:id/rating         (auth) body {"stars": 1-5}
+    DELETE /api/clips/:id/rating         (auth)
+    GET    /api/clips/:id/rating         (auth) rating do próprio utilizador
+    GET    /api/clips/:id/ratings        média, total e histograma do clip
+    GET    /api/ratings/histogram?clipIds=1,2,3   histograma agregado (dashboard)
+  Listas de favoritos (nome personalizado)
+    GET    /api/favorites/lists          (auth) listas com clipIds
+    POST   /api/favorites/lists          (auth) {"name"}
+    PATCH  /api/favorites/lists/:id      (auth) {"name"}
+    DELETE /api/favorites/lists/:id      (auth)
+    POST   /api/favorites/lists/:id/clips          (auth) {"clipId"}
+    DELETE /api/favorites/lists/:id/clips/:clipId  (auth)
+  Interesses (feed personalizado)
+    GET    /api/me/interactions          (auth) likes, ratings e favoritos do utilizador
+
+Message Service (3004, base de dados message-db) - mensagens e partilha de clips
+    POST   /api/messages                 (auth) {"recipientId", "content"?, "clipId"?}  (com clipId = partilha)
+    GET    /api/messages/conversations   (auth) conversas, última mensagem e não lidas
+    GET    /api/messages/with/:userId    (auth) mensagens com :userId (marca como lidas)
+    GET    /api/messages/unread-count    (auth)
+  Valida destinatário no User Service e clip no Clip Service; se estiverem em baixo responde 503.
+
+App (Android)
+  - Feed: "Para ti" (seguidos + categorias de interesse + popularidade), Populares (visitantes),
+    Recentes, Rating, Mais vistos; filtro por categoria; estrelas; guardar em lista; partilhar.
+  - Notificações: WorkManager (15 min) e verificação a cada 30 s com a app aberta:
+    clips novos de quem segues e mensagens novas.
+  - Dashboard: totais, histograma de ratings e histórico de publicações com estatísticas.

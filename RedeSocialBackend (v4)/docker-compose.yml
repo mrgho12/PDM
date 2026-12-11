@@ -84,7 +84,34 @@ services:
     volumes:
       - interaction-db-data:/var/lib/postgresql/data
 
+  message-service:
+    build: ./message-service
+    ports:
+      - "3004:3004"
+    environment:
+      - PORT=3004
+      - DB_HOST=message-db
+      - DB_PORT=5432
+      - DB_NAME=message_db
+      - DB_USER=admin
+      - DB_PASSWORD=secret
+      - JWT_SECRET=${JWT_SECRET:-development-only-change-this-secret}
+      - USER_SERVICE_URL=http://user-service:3001
+      - CLIP_SERVICE_URL=http://clip-service:3002
+    depends_on:
+      - message-db
+
+  message-db:
+    image: postgres:15-alpine
+    environment:
+      - POSTGRES_DB=message_db
+      - POSTGRES_USER=admin
+      - POSTGRES_PASSWORD=secret
+    volumes:
+      - message-db-data:/var/lib/postgresql/data
+
 volumes:
   user-db-data:
   clip-uploads:
   interaction-db-data:
+  message-db-data:

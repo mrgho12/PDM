@@ -353,6 +353,18 @@ app.get('/api/clips/:clipId/comments', async (req, res, next) => {
   }
 });
 
+// Categorias existentes e número de clips em cada uma (para organizar por tipo de conteúdo)
+app.get('/api/categories', async (req, res, next) => {
+  try {
+    const result = await pool.query(
+      'SELECT category, COUNT(*)::int AS count FROM clips GROUP BY category ORDER BY count DESC, category',
+    );
+    res.json({ categories: result.rows });
+  } catch (error) {
+    next(error);
+  }
+});
+
 app.get('/api/clips', async (req, res, next) => {
   try {
     const { category, userId, sort: sortValue, order: orderValue } = req.query;
