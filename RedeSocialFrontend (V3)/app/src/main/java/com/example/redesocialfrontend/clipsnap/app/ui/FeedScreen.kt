@@ -7,6 +7,8 @@ package com.example.redesocialfrontend.clipsnap.app.ui
 
 import android.net.Uri
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -34,11 +36,25 @@ fun FeedScreen(
     currentUserId: String,
     userToken: String? = null,
     onOpenUserProfile: (String) -> Unit = {},
-    onOpenPublishScreen: () -> Unit = {}
+    onOpenPublishScreen: () -> Unit = {},
+    onOpenFavorites: () -> Unit = {},
+    onOpenMessages: () -> Unit = {}
 ) {
+    var clipToSave by remember { mutableStateOf<String?>(null) }
+    var clipToShare by remember { mutableStateOf<String?>(null) }
+    clipToShare?.let { id ->
+        ShareClipDialog(clipId = id, viewModel = viewModel, currentUserId = currentUserId, userToken = userToken, onDismiss = { clipToShare = null })
+    }
+    val unreadCount by viewModel.unreadCount.collectAsState()
+    val infoMessage by viewModel.infoMessage.collectAsState()
+    LaunchedEffect(userToken) { viewModel.loadUnreadCount(userToken) }
+    clipToSave?.let { id ->
+        SaveToListDialog(clipId = id, viewModel = viewModel, userToken = userToken, onDismiss = { clipToSave = null })
+    }
     val clips by viewModel.clips.collectAsState()
     val userNames by viewModel.userNames.collectAsState()
     val likeStates by viewModel.likeStates.collectAsState()
+    val ratingStates by viewModel.ratingStates.collectAsState()
     val commentsState by viewModel.commentsState.collectAsState()
     val loadingComments by viewModel.loadingComments.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
@@ -64,8 +80,23 @@ fun FeedScreen(
         }
     }
 
-    LaunchedEffect(userToken) {
-        viewModel.loadClips(userToken = userToken)
+    val feedMode by viewModel.feedMode.collectAsState()
+    val isLoggedIn = !userToken.isNullOrBlank() && currentUserId.isNotBlank()
+    val activeMode = feedMode?.takeIf { isLoggedIn || it != "for_you" } ?: if (isLoggedIn) "for_you" else "popular"
+
+    val selectedCategory by viewModel.selectedCategory.collectAsState()
+    val categories by viewModel.categories.collectAsState()
+
+    LaunchedEffect(Unit) { viewModel.loadCategories() }
+    LaunchedEffect(userToken, activeMode, selectedCategory) {
+        viewModel.loadFeed(userToken, currentUserId)
+    }
+
+    LaunchedEffect(infoMessage) {
+        infoMessage?.let {
+            snackbarHostState.showSnackbar(it)
+            viewModel.clearInfo()
+        }
     }
 
     LaunchedEffect(errorMessage) {
@@ -80,20 +111,81 @@ fun FeedScreen(
     Scaffold(
         containerColor = Color(0xFF121212),
         topBar = {
+          Column {
             TopAppBar(
                 title = { Text("Feed", color = Color.White) },
                 actions = {
                     TextButton(onClick = onOpenPublishScreen) {
                         Text("➕ Publicar", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
                     }
+                    if (currentUserId.isNotBlank()) {
+                        TextButton(onClick = onOpenMessages) {
+                            BadgedBox(badge = { if (unreadCount > 0) Badge { Text("$unreadCount") } }) {
+                                Text("✉️", style = MaterialTheme.typography.titleLarge)
+                            }
+                        }
+                        TextButton(onClick = onOpenFavorites) {
+                            Text("🔖", style = MaterialTheme.typography.titleLarge)
+                        }
+                    }
                     TextButton(onClick = { onOpenUserProfile(currentUserId) }) {
-                        Text("👤 Meu Perfil", color = MaterialTheme.colorScheme.primary)
+                        Text(
+                            if (currentUserId.isBlank()) "🔑 Entrar" else "👤 Meu Perfil",
+                            color = MaterialTheme.colorScheme.primary
+                        )
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = Color(0xFF1E1E1E),
                 ),
             )
+            val modes = buildList {
+                if (isLoggedIn) add("for_you" to "✨ Para ti")
+                add("popular" to "🔥 Populares")
+                add("recent" to "🕒 Recentes")
+                add("rating" to "⭐ Rating")
+                add("views" to "👁 Mais vistos")
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color(0xFF1E1E1E))
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                modes.forEach { (mode, label) ->
+                    FilterChip(
+                        selected = activeMode == mode,
+                        onClick = { viewModel.setFeedMode(mode) },
+                        label = { Text(label) }
+                    )
+                }
+            }
+            if (categories.isNotEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Color(0xFF1E1E1E))
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterChip(
+                        selected = selectedCategory == null,
+                        onClick = { viewModel.setCategory(null) },
+                        label = { Text("Todas") }
+                    )
+                    categories.forEach { category ->
+                        FilterChip(
+                            selected = selectedCategory == category,
+                            onClick = { viewModel.setCategory(if (selectedCategory == category) null else category) },
+                            label = { Text("#$category") }
+                        )
+                    }
+                }
+            }
+          }
         },
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
     ) { paddingValues ->
@@ -138,6 +230,10 @@ fun FeedScreen(
                             userNames = userNames,
                             isLiked = likeState.isLiked,
                             likesCount = likeState.count,
+                            ratingState = ratingStates[clip.id] ?: ClipRatingState(),
+                            onRate = { stars -> viewModel.rateClip(clip.id, stars, userToken) },
+                            onSaveClick = if (userToken.isNullOrBlank()) null else ({ clipToSave = clip.id }),
+                            onShareClick = if (userToken.isNullOrBlank()) null else ({ clipToShare = clip.id }),
                             commentsList = clipComments,
                             isCommentsLoading = isCommentsLoading,
                             onLikeClick = {
@@ -240,6 +336,10 @@ fun ClipCard(
     userNames: Map<String, String>,
     isLiked: Boolean,
     likesCount: Int,
+    ratingState: ClipRatingState = ClipRatingState(),
+    onRate: (Int) -> Unit = {},
+    onSaveClick: (() -> Unit)? = null,
+    onShareClick: (() -> Unit)? = null,
     commentsList: List<com.example.redesocialfrontend.clipsnap.app.data.Comment>,
     isCommentsLoading: Boolean,
     onLikeClick: () -> Unit,
@@ -292,6 +392,13 @@ fun ClipCard(
                 style = MaterialTheme.typography.bodyMedium,
                 color = Color(0xFFAAAAAA)
             )
+            if (clip.latitude != null && clip.longitude != null) {
+                Text(
+                    text = "📍 %.4f, %.4f".format(clip.latitude, clip.longitude),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFF888888)
+                )
+            }
 
             if (!clip.description.isNullOrBlank()) {
                 Spacer(modifier = Modifier.height(8.dp))
@@ -340,6 +447,17 @@ fun ClipCard(
                         Text("💬 ${commentsList.size}", color = Color.White)
                     }
 
+                    if (onSaveClick != null) {
+                        OutlinedButton(onClick = onSaveClick) {
+                            Text("🔖", color = Color.White)
+                        }
+                    }
+                    if (onShareClick != null) {
+                        OutlinedButton(onClick = onShareClick) {
+                            Text("📤", color = Color.White)
+                        }
+                    }
+
                     if (isLiked) {
                         Button(
                             onClick = onLikeClick,
@@ -353,6 +471,25 @@ fun ClipCard(
                         }
                     }
                 }
+            }
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                (1..5).forEach { star ->
+                    TextButton(
+                        onClick = { onRate(star) },
+                        contentPadding = PaddingValues(0.dp),
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        val filled = (ratingState.myStars ?: 0) >= star
+                        Text(if (filled) "★" else "☆", color = Color(0xFFFFC107), style = MaterialTheme.typography.titleLarge)
+                    }
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = if (ratingState.count > 0) "%.1f (%d)".format(ratingState.average, ratingState.count) else "Sem avaliações",
+                    color = Color.LightGray,
+                    style = MaterialTheme.typography.bodySmall
+                )
             }
 
             if (isCommentsExpanded) {

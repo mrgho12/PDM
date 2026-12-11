@@ -24,10 +24,18 @@ fun ProfileScreen(
     currentUserId: String,
     userToken: String? = null,
     onBackToFeed: () -> Unit,
-    onOpenUserProfile: (String) -> Unit = {}
+    onOpenUserProfile: (String) -> Unit = {},
+    onLogout: () -> Unit = {}
 ) {
+    val isOwnProfile = currentUserId.isNotBlank() && currentUserId == userId
+    val dashboard by viewModel.dashboard.collectAsState()
     val userProfiles by viewModel.userProfiles.collectAsState()
     val isLoadingProfile by viewModel.isLoadingProfile.collectAsState()
+    val followStates by viewModel.followStates.collectAsState()
+    val ratingHistogram by viewModel.ratingHistogram.collectAsState()
+    LaunchedEffect(userId, userToken) {
+        viewModel.loadFollowState(userId, userToken)
+    }
     val userNames by viewModel.userNames.collectAsState()
     val likeStates by viewModel.likeStates.collectAsState()
     val commentsState by viewModel.commentsState.collectAsState()
@@ -56,6 +64,7 @@ fun ProfileScreen(
 
     LaunchedEffect(userId, userToken) {
         viewModel.loadUserProfile(userId, userToken)
+        if (isOwnProfile) viewModel.loadDashboard(userId, userToken)
     }
 
     Scaffold(
@@ -71,6 +80,13 @@ fun ProfileScreen(
                 navigationIcon = {
                     TextButton(onClick = onBackToFeed) {
                         Text("← Feed", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium)
+                    }
+                },
+                actions = {
+                    if (isOwnProfile) {
+                        TextButton(onClick = onLogout) {
+                            Text("Sair", color = MaterialTheme.colorScheme.primary)
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -129,10 +145,112 @@ fun ProfileScreen(
                                 )
                                 Spacer(modifier = Modifier.height(8.dp))
                                 Text(
-                                    text = "${userProfile.clips?.size ?: 0} clips publicados",
+                                    text = "${userProfile.clips?.size ?: 0} clips · ${userProfile.followersCount} seguidores · ${userProfile.followingCount} a seguir",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = Color(0xFF888888)
                                 )
+                                if (!isOwnProfile && !userToken.isNullOrBlank()) {
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    val isFollowing = followStates[userId] == true
+                                    if (isFollowing) {
+                                        OutlinedButton(onClick = { viewModel.toggleFollow(userId, userToken) }) {
+                                            Text("✓ A seguir", color = Color.White)
+                                        }
+                                    } else {
+                                        Button(onClick = { viewModel.toggleFollow(userId, userToken) }) {
+                                            Text("➕ Seguir")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    val stats = dashboard
+                    if (isOwnProfile && stats != null && stats.userId == userId) {
+                        item {
+                            Card(
+                                colors = CardDefaults.cardColors(containerColor = Color(0xFF282828)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(modifier = Modifier.padding(16.dp)) {
+                                    Text("📊 Dashboard", style = MaterialTheme.typography.titleMedium, color = Color.White)
+                                    Spacer(modifier = Modifier.height(12.dp))
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceAround
+                                    ) {
+                                        StatTile("Clips", stats.totalClips)
+                                        StatTile("Visualizações", stats.totalViews)
+                                        StatTile("Likes", stats.totalLikes)
+                                    }
+                                    stats.mostViewedClip?.let { top ->
+                                        Spacer(modifier = Modifier.height(12.dp))
+                                        Text(
+                                            text = "Mais visto: ${top.title} (${top.views} visualizações)",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = Color(0xFFCCCCCC)
+                                        )
+                                    }
+
+                                    val myClips = userProfile.clips.orEmpty()
+                                    Spacer(modifier = Modifier.height(12.dp))
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceAround
+                                    ) {
+                                        StatTile("Comentários", myClips.sumOf { it.commentsCount })
+                                        StatTile("Ratings", ratingHistogram?.count ?: 0)
+                                        StatTile("Seguidores", userProfile.followersCount)
+                                    }
+
+                                    ratingHistogram?.let { summary ->
+                                        Spacer(modifier = Modifier.height(16.dp))
+                                        Text(
+                                            "Histograma de ratings (média %.1f ★)".format(summary.average),
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = Color.White
+                                        )
+                                        val maxCount = summary.histogram.values.maxOrNull()?.coerceAtLeast(1) ?: 1
+                                        (5 downTo 1).forEach { stars ->
+                                            val count = summary.histogram[stars.toString()] ?: 0
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                modifier = Modifier.padding(vertical = 2.dp)
+                                            ) {
+                                                Text("$stars★", color = Color(0xFFFFC107), modifier = Modifier.width(32.dp))
+                                                LinearProgressIndicator(
+                                                    progress = { count.toFloat() / maxCount },
+                                                    modifier = Modifier.weight(1f).height(10.dp),
+                                                    color = Color(0xFFFFC107),
+                                                    trackColor = Color(0xFF3A3A3A)
+                                                )
+                                                Text("$count", color = Color.LightGray, modifier = Modifier.width(36.dp).padding(start = 8.dp))
+                                            }
+                                        }
+                                    }
+
+                                    if (myClips.isNotEmpty()) {
+                                        Spacer(modifier = Modifier.height(16.dp))
+                                        Text("Histórico de publicações", style = MaterialTheme.typography.titleSmall, color = Color.White)
+                                        myClips.sortedByDescending { it.createdAt }.forEach { clip ->
+                                            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                                                Text(
+                                                    "${clip.createdAt.take(10)}  ${clip.title}",
+                                                    color = Color(0xFFCCCCCC),
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    maxLines = 1,
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                                Text(
+                                                    "👁${clip.views} ❤️${clip.likesCount} 💬${clip.commentsCount} ⭐${"%.1f".format(clip.ratingAvg ?: 0.0)}",
+                                                    color = Color(0xFF999999),
+                                                    style = MaterialTheme.typography.bodySmall
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -259,5 +377,12 @@ fun ProfileScreen(
                 }
             }
         }
+    }
+}
+@Composable
+private fun StatTile(label: String, value: Int) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(value.toString(), style = MaterialTheme.typography.headlineSmall, color = Color.White)
+        Text(label, style = MaterialTheme.typography.labelSmall, color = Color(0xFF888888))
     }
 }
