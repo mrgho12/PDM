@@ -98,7 +98,7 @@ Testes automatizados
 Os testes são de integração HTTP e usam os serviços e as bases de dados do
 Docker Compose. Iniciar os serviços:
 
-    sudo docker compose up --build -d user-service clip-service interaction-service
+    sudo docker compose up --build -d user-service clip-service interaction-service message-service
 
 Executar os testes dentro dos contentores:
 
