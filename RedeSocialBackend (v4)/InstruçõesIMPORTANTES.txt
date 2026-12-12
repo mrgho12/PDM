@@ -170,3 +170,23 @@ curl -i -X POST http://localhost:3002/api/clips/123/comments \
   -d '{"content":"Muito bom este clip!"}'
 
 curl -sS http://localhost:3002/api/clips/ID_DO_CLIP/comments
+
+
+
+
+
+/////// para rodarem no telemóvel:
+Iniciem dockers:
+sudo docker compose up --build -d user-service clip-service interaction-service message-service
+
+(Ativem developer mode no telemóvel e USB debugging, liguem o telemóvel ao PC por cabo e o Android Studio deve detetar)
+
+Mudem o encaminhamento USB das portas:
+adb devices -l
+adb reverse tcp:3001 tcp:3001
+adb reverse tcp:3002 tcp:3002
+adb reverse tcp:3003 tcp:3003
+adb reverse tcp:3004 tcp:3004
+adb reverse --list
+
+corram a app no Android Studio e ela deverá instalar e abrir no telemóvel!
