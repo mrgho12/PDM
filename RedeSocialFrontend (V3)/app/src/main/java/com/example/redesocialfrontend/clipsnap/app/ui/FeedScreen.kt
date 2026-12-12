@@ -5,13 +5,28 @@
 
 package com.example.redesocialfrontend.clipsnap.app.ui
 
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.pm.ActivityInfo
 import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.Lifecycle
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
@@ -23,6 +38,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
@@ -35,6 +52,8 @@ fun FeedScreen(
     viewModel: ClipViewModel,
     currentUserId: String,
     userToken: String? = null,
+    targetClipId: String? = null,
+    onTargetClipConsumed: () -> Unit = {},
     onOpenUserProfile: (String) -> Unit = {},
     onOpenPublishScreen: () -> Unit = {},
     onOpenFavorites: () -> Unit = {},
@@ -64,6 +83,37 @@ fun FeedScreen(
     var isSearchOpen by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var activeSearchFilter by remember { mutableStateOf("") }
+
+    LaunchedEffect(targetClipId, clips) {
+        val id = targetClipId
+        if (!id.isNullOrBlank()) {
+            val found = clips.find { it.id == id }
+            if (found != null) {
+                activeSearchFilter = found.title
+            } else {
+                activeSearchFilter = id
+            }
+            onTargetClipConsumed()
+        }
+    }
+
+    val listState = rememberLazyListState()
+    var showFilterBar by remember { mutableStateOf(true) }
+
+    LaunchedEffect(listState) {
+        var previousIndex = listState.firstVisibleItemIndex
+        var previousScrollOffset = listState.firstVisibleItemScrollOffset
+        snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
+            .collect { (currentIndex, currentOffset) ->
+                if (currentIndex > previousIndex || (currentIndex == previousIndex && currentOffset > previousScrollOffset + 15)) {
+                    showFilterBar = false
+                } else if (currentIndex < previousIndex || (currentIndex == previousIndex && currentOffset < previousScrollOffset - 15)) {
+                    showFilterBar = true
+                }
+                previousIndex = currentIndex
+                previousScrollOffset = currentOffset
+            }
+    }
 
     val filteredClips = remember(clips, activeSearchFilter, userNames) {
         val query = activeSearchFilter.trim().lowercase()
@@ -130,7 +180,7 @@ fun FeedScreen(
                     }
                     TextButton(onClick = { onOpenUserProfile(currentUserId) }) {
                         Text(
-                            if (currentUserId.isBlank()) "🔑 Entrar" else "👤 Meu Perfil",
+                            if (currentUserId.isBlank()) "🔑 Entrar" else "👤 Perfil",
                             color = MaterialTheme.colorScheme.primary
                         )
                     }
@@ -139,49 +189,57 @@ fun FeedScreen(
                     containerColor = Color(0xFF1E1E1E),
                 ),
             )
-            val modes = buildList {
-                if (isLoggedIn) add("for_you" to "✨ Para ti")
-                add("popular" to "🔥 Populares")
-                add("recent" to "🕒 Recentes")
-                add("rating" to "⭐ Rating")
-                add("views" to "👁 Mais vistos")
-            }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(Color(0xFF1E1E1E))
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            AnimatedVisibility(
+                visible = showFilterBar,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut()
             ) {
-                modes.forEach { (mode, label) ->
-                    FilterChip(
-                        selected = activeMode == mode,
-                        onClick = { viewModel.setFeedMode(mode) },
-                        label = { Text(label) }
-                    )
-                }
-            }
-            if (categories.isNotEmpty()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(Color(0xFF1E1E1E))
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    FilterChip(
-                        selected = selectedCategory == null,
-                        onClick = { viewModel.setCategory(null) },
-                        label = { Text("Todas") }
-                    )
-                    categories.forEach { category ->
-                        FilterChip(
-                            selected = selectedCategory == category,
-                            onClick = { viewModel.setCategory(if (selectedCategory == category) null else category) },
-                            label = { Text("#$category") }
-                        )
+                Column {
+                    val modes = buildList {
+                        if (isLoggedIn) add("for_you" to "✨ Para ti")
+                        add("popular" to "🔥 Populares")
+                        add("recent" to "🕒 Recentes")
+                        add("rating" to "⭐ Rating")
+                        add("views" to "👁 Mais vistos")
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Color(0xFF1E1E1E))
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        modes.forEach { (mode, label) ->
+                            FilterChip(
+                                selected = activeMode == mode,
+                                onClick = { viewModel.setFeedMode(mode) },
+                                label = { Text(label) }
+                            )
+                        }
+                    }
+                    if (categories.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(Color(0xFF1E1E1E))
+                                .horizontalScroll(rememberScrollState())
+                                .padding(horizontal = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            FilterChip(
+                                selected = selectedCategory == null,
+                                onClick = { viewModel.setCategory(null) },
+                                label = { Text("Todas") }
+                            )
+                            categories.forEach { category ->
+                                FilterChip(
+                                    selected = selectedCategory == category,
+                                    onClick = { viewModel.setCategory(if (selectedCategory == category) null else category) },
+                                    label = { Text("#$category") }
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -189,13 +247,53 @@ fun FeedScreen(
         },
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
     ) { paddingValues ->
-        Box(
+        BackHandler(enabled = activeSearchFilter.isNotBlank()) {
+            activeSearchFilter = ""
+            searchQuery = ""
+        }
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .background(Color(0xFF121212))
                 .padding(paddingValues)
         ) {
-            if (isLoading) {
+            if (activeSearchFilter.isNotBlank()) {
+                Surface(
+                    color = Color(0xFF252525),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "🔎 Filtro ativo: \"$activeSearchFilter\"",
+                            color = Color.White,
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(
+                            onClick = {
+                                activeSearchFilter = ""
+                                searchQuery = ""
+                            }
+                        ) {
+                            Text("✕ Mostrar todos", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+            ) {
+                if (isLoading) {
                 CircularProgressIndicator(
                     modifier = Modifier.align(Alignment.Center),
                     color = Color.White
@@ -213,12 +311,30 @@ fun FeedScreen(
                     modifier = Modifier.align(Alignment.Center).padding(16.dp)
                 )
             } else {
+                val activeClipId by remember(filteredClips) {
+                    derivedStateOf {
+                        val layoutInfo = listState.layoutInfo
+                        val visibleItems = layoutInfo.visibleItemsInfo
+                        if (visibleItems.isEmpty()) null
+                        else {
+                            val viewportCenter = (layoutInfo.viewportStartOffset + layoutInfo.viewportEndOffset) / 2
+                            visibleItems
+                                .filter { item -> item.key is String }
+                                .minByOrNull { item ->
+                                    val itemCenter = item.offset + item.size / 2
+                                    kotlin.math.abs(itemCenter - viewportCenter)
+                                }?.key as? String
+                        }
+                    }
+                }
+
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(top = 16.dp, start = 16.dp, end = 16.dp, bottom = 80.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    items(filteredClips) { clip ->
+                    items(filteredClips, key = { clip -> clip.id }) { clip ->
                         val likeState = likeStates[clip.id] ?: ClipLikeState()
                         val clipComments = commentsState[clip.id] ?: emptyList()
                         val isCommentsLoading = clip.id in loadingComments
@@ -234,6 +350,7 @@ fun FeedScreen(
                             onRate = { stars -> viewModel.rateClip(clip.id, stars, userToken) },
                             onSaveClick = if (userToken.isNullOrBlank()) null else ({ clipToSave = clip.id }),
                             onShareClick = if (userToken.isNullOrBlank()) null else ({ clipToShare = clip.id }),
+                            isPlayingSound = (clip.id == activeClipId),
                             commentsList = clipComments,
                             isCommentsLoading = isCommentsLoading,
                             onLikeClick = {
@@ -328,6 +445,7 @@ fun FeedScreen(
         }
     }
 }
+}
 
 @Composable
 fun ClipCard(
@@ -340,6 +458,8 @@ fun ClipCard(
     onRate: (Int) -> Unit = {},
     onSaveClick: (() -> Unit)? = null,
     onShareClick: (() -> Unit)? = null,
+    onDeleteClick: (() -> Unit)? = null,
+    isPlayingSound: Boolean = false,
     commentsList: List<com.example.redesocialfrontend.clipsnap.app.data.Comment>,
     isCommentsLoading: Boolean,
     onLikeClick: () -> Unit,
@@ -413,6 +533,7 @@ fun ClipCard(
                 Spacer(modifier = Modifier.height(12.dp))
                 VideoPlayer(
                     videoUrl = clip.videoUrl,
+                    isPlayingSound = isPlayingSound,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(220.dp)
@@ -425,35 +546,69 @@ fun ClipCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                val durationText = clip.durationSeconds?.let { "${it}s" } ?: "N/A"
-                Text(
-                    text = "Duração: $durationText",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color(0xFF888888)
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (onDeleteClick != null) {
+                        var showDeleteConfirm by remember { mutableStateOf(false) }
+                        OutlinedButton(
+                            onClick = { showDeleteConfirm = true },
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFFF6B6B)),
+                            contentPadding = PaddingValues(horizontal = 10.dp)
+                        ) {
+                            Text("🗑️", color = Color(0xFFFF6B6B))
+                        }
+                        if (showDeleteConfirm) {
+                            AlertDialog(
+                                onDismissRequest = { showDeleteConfirm = false },
+                                title = { Text("Apagar clip") },
+                                text = { Text("Tens a certeza que queres eliminar este clip?") },
+                                confirmButton = {
+                                    TextButton(
+                                        onClick = {
+                                            showDeleteConfirm = false
+                                            onDeleteClick()
+                                        }
+                                    ) {
+                                        Text("Apagar", color = Color(0xFFFF6B6B))
+                                    }
+                                },
+                                dismissButton = {
+                                    TextButton(onClick = { showDeleteConfirm = false }) {
+                                        Text("Cancelar")
+                                    }
+                                }
+                            )
+                        }
+                    }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    /*val trashEmoji = String(Character.toChars(0x1F5D1))
-                    OutlinedButton(onClick = {
-                        isCommentsExpanded = !isCommentsExpanded
-                        onToggleComments(isCommentsExpanded)
-                    }) {
-                        Text("$trashEmoji Delete", color = Color.White)
-                    }*/
-                    OutlinedButton(onClick = {
-                        isCommentsExpanded = !isCommentsExpanded
-                        onToggleComments(isCommentsExpanded)
-                    }) {
+                    OutlinedButton(
+                        onClick = {
+                            isCommentsExpanded = !isCommentsExpanded
+                            onToggleComments(isCommentsExpanded)
+                        },
+                        contentPadding = PaddingValues(horizontal = 10.dp)
+                    ) {
                         Text("💬 ${commentsList.size}", color = Color.White)
                     }
 
                     if (onSaveClick != null) {
-                        OutlinedButton(onClick = onSaveClick) {
+                        OutlinedButton(
+                            onClick = onSaveClick,
+                            contentPadding = PaddingValues(horizontal = 10.dp)
+                        ) {
                             Text("🔖", color = Color.White)
                         }
                     }
                     if (onShareClick != null) {
-                        OutlinedButton(onClick = onShareClick) {
+                        OutlinedButton(
+                            onClick = onShareClick,
+                            contentPadding = PaddingValues(horizontal = 10.dp)
+                        ) {
                             Text("📤", color = Color.White)
                         }
                     }
@@ -461,12 +616,16 @@ fun ClipCard(
                     if (isLiked) {
                         Button(
                             onClick = onLikeClick,
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                            contentPadding = PaddingValues(horizontal = 12.dp)
                         ) {
                             Text("❤️ $likesCount", color = Color.White)
                         }
                     } else {
-                        OutlinedButton(onClick = onLikeClick) {
+                        OutlinedButton(
+                            onClick = onLikeClick,
+                            contentPadding = PaddingValues(horizontal = 12.dp)
+                        ) {
                             Text("🤍 $likesCount", color = Color.White)
                         }
                     }
@@ -582,9 +741,15 @@ fun ClipCard(
 @Composable
 fun VideoPlayer(
     videoUrl: String,
+    isPlayingSound: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val activity = remember(context) { context.findActivity() }
+
+    var isFullScreen by remember { mutableStateOf(false) }
+    var isUiVisible by remember { mutableStateOf(false) }
 
     val formattedUrl = remember(videoUrl) {
         when {
@@ -603,26 +768,174 @@ fun VideoPlayer(
     val exoPlayer = remember(context, formattedUrl) {
         ExoPlayer.Builder(context).build().apply {
             setMediaItem(MediaItem.fromUri(Uri.parse(formattedUrl)))
+            repeatMode = ExoPlayer.REPEAT_MODE_ONE
             prepare()
-            playWhenReady = true
         }
     }
 
-    DisposableEffect(exoPlayer) {
+    LaunchedEffect(isPlayingSound) {
+        if (isPlayingSound) {
+            exoPlayer.volume = 1f
+            exoPlayer.playWhenReady = true
+        } else {
+            exoPlayer.volume = 0f
+            exoPlayer.playWhenReady = false
+        }
+    }
+
+    LaunchedEffect(isFullScreen) {
+        isUiVisible = false
+    }
+
+    DisposableEffect(lifecycleOwner, exoPlayer) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
+                exoPlayer.playWhenReady = false
+            } else if (event == Lifecycle.Event.ON_RESUME) {
+                if (isPlayingSound) {
+                    exoPlayer.playWhenReady = true
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
             exoPlayer.release()
         }
     }
 
-    AndroidView(
-        factory = { ctx ->
-            PlayerView(ctx).apply {
-                player = exoPlayer
-                useController = true
-                resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+    Box(modifier = modifier) {
+        key(isFullScreen) {
+            if (!isFullScreen) {
+                AndroidView(
+                    factory = { ctx ->
+                        PlayerView(ctx).apply {
+                            player = exoPlayer
+                            useController = true
+                            controllerAutoShow = false
+                            controllerShowTimeoutMs = 3000
+                            hideController()
+                            resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                            setControllerVisibilityListener(
+                                PlayerView.ControllerVisibilityListener { visibility ->
+                                    isUiVisible = visibility == android.view.View.VISIBLE
+                                }
+                            )
+                        }
+                    },
+                    update = { playerView ->
+                        if (playerView.player != exoPlayer) {
+                            playerView.player = exoPlayer
+                        }
+                        playerView.controllerAutoShow = false
+                        playerView.setControllerVisibilityListener(
+                            PlayerView.ControllerVisibilityListener { visibility ->
+                                isUiVisible = visibility == android.view.View.VISIBLE
+                            }
+                        )
+                        if (isUiVisible && !playerView.isControllerFullyVisible) {
+                            playerView.showController()
+                        } else if (!isUiVisible && playerView.isControllerFullyVisible) {
+                            playerView.hideController()
+                        }
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
             }
-        },
-        modifier = modifier
-    )
+        }
+
+        if (isUiVisible) {
+            IconButton(
+                onClick = { isFullScreen = true },
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(8.dp)
+                    .size(36.dp)
+                    .background(Color(0x88000000), shape = androidx.compose.foundation.shape.CircleShape)
+            ) {
+                Text("⛶", color = Color.White, style = MaterialTheme.typography.titleMedium)
+            }
+        }
+    }
+
+    if (isFullScreen) {
+        Dialog(
+            onDismissRequest = { isFullScreen = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            DisposableEffect(Unit) {
+                val originalOrientation = activity?.requestedOrientation ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                onDispose {
+                    activity?.requestedOrientation = originalOrientation
+                }
+            }
+
+            BackHandler { isFullScreen = false }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black)
+            ) {
+                AndroidView(
+                    factory = { ctx ->
+                        PlayerView(ctx).apply {
+                            player = exoPlayer
+                            useController = true
+                            controllerAutoShow = false
+                            controllerShowTimeoutMs = 3000
+                            hideController()
+                            resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                            setControllerVisibilityListener(
+                                PlayerView.ControllerVisibilityListener { visibility ->
+                                    isUiVisible = visibility == android.view.View.VISIBLE
+                                }
+                            )
+                        }
+                    },
+                    update = { playerView ->
+                        if (playerView.player != exoPlayer) {
+                            playerView.player = exoPlayer
+                        }
+                        playerView.controllerAutoShow = false
+                        playerView.setControllerVisibilityListener(
+                            PlayerView.ControllerVisibilityListener { visibility ->
+                                isUiVisible = visibility == android.view.View.VISIBLE
+                            }
+                        )
+                        if (isUiVisible && !playerView.isControllerFullyVisible) {
+                            playerView.showController()
+                        } else if (!isUiVisible && playerView.isControllerFullyVisible) {
+                            playerView.hideController()
+                        }
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+
+                if (isUiVisible) {
+                    IconButton(
+                        onClick = { isFullScreen = false },
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(16.dp)
+                            .size(44.dp)
+                            .background(Color(0xAA000000), shape = androidx.compose.foundation.shape.CircleShape)
+                    ) {
+                        Text("↙", color = Color.White, style = MaterialTheme.typography.titleLarge)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun Context.findActivity(): android.app.Activity? {
+    var ctx = this
+    while (ctx is android.content.ContextWrapper) {
+        if (ctx is android.app.Activity) return ctx
+        ctx = ctx.baseContext
+    }
+    return null
 }
 

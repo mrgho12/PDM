@@ -51,6 +51,7 @@ class MainActivity : ComponentActivity() {
                 // Na primeira abertura sem sessão, mostra o login; o visitante pode saltar
                 var currentScreen by remember { mutableStateOf(if (session == null) "login" else "feed") }
                 var selectedProfileUserId by remember { mutableStateOf<String?>(null) }
+                var targetClipId by remember { mutableStateOf<String?>(null) }
 
                 val currentUserId = session?.userId.orEmpty()
                 val userToken = session?.token
@@ -98,7 +99,12 @@ class MainActivity : ComponentActivity() {
                         FavoritesScreen(
                             viewModel = viewModel,
                             userToken = userToken,
-                            onBack = { currentScreen = "feed" }
+                            onBack = { currentScreen = "feed" },
+                            onOpenClip = { clipId ->
+                                targetClipId = clipId
+                                currentScreen = "feed"
+                                selectedProfileUserId = null
+                            }
                         )
                     }
                     currentScreen == "messages" && session != null -> {
@@ -109,6 +115,11 @@ class MainActivity : ComponentActivity() {
                             onBack = {
                                 currentScreen = "feed"
                                 viewModel.loadUnreadCount(userToken)
+                            },
+                            onOpenClip = { clipId ->
+                                targetClipId = clipId
+                                currentScreen = "feed"
+                                selectedProfileUserId = null
                             }
                         )
                     }
@@ -120,6 +131,7 @@ class MainActivity : ComponentActivity() {
                             userToken = userToken,
                             onBackToFeed = { selectedProfileUserId = null },
                             onOpenUserProfile = { userId -> selectedProfileUserId = userId },
+                            onOpenPublishScreen = { requireLogin { currentScreen = "publish" } },
                             onLogout = {
                                 sessionManager.clear()
                                 NotificationChecker.reset(applicationContext)
@@ -134,6 +146,8 @@ class MainActivity : ComponentActivity() {
                             viewModel = viewModel,
                             currentUserId = currentUserId,
                             userToken = userToken,
+                            targetClipId = targetClipId,
+                            onTargetClipConsumed = { targetClipId = null },
                             onOpenUserProfile = { userId ->
                                 if (userId.isBlank()) currentScreen = "login" else selectedProfileUserId = userId
                             },

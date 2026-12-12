@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
@@ -14,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.redesocialfrontend.clipsnap.app.data.User
 
@@ -25,14 +27,25 @@ fun ProfileScreen(
     userToken: String? = null,
     onBackToFeed: () -> Unit,
     onOpenUserProfile: (String) -> Unit = {},
+    onOpenPublishScreen: () -> Unit = {},
     onLogout: () -> Unit = {}
 ) {
+    var clipToSave by remember { mutableStateOf<String?>(null) }
+    var clipToShare by remember { mutableStateOf<String?>(null) }
+    clipToSave?.let { id ->
+        SaveToListDialog(clipId = id, viewModel = viewModel, userToken = userToken, onDismiss = { clipToSave = null })
+    }
+    clipToShare?.let { id ->
+        ShareClipDialog(clipId = id, viewModel = viewModel, currentUserId = currentUserId, userToken = userToken, onDismiss = { clipToShare = null })
+    }
+
     val isOwnProfile = currentUserId.isNotBlank() && currentUserId == userId
     val dashboard by viewModel.dashboard.collectAsState()
     val userProfiles by viewModel.userProfiles.collectAsState()
     val isLoadingProfile by viewModel.isLoadingProfile.collectAsState()
     val followStates by viewModel.followStates.collectAsState()
     val ratingHistogram by viewModel.ratingHistogram.collectAsState()
+    val ratingStates by viewModel.ratingStates.collectAsState()
     LaunchedEffect(userId, userToken) {
         viewModel.loadFollowState(userId, userToken)
     }
@@ -83,6 +96,9 @@ fun ProfileScreen(
                     }
                 },
                 actions = {
+                    TextButton(onClick = onOpenPublishScreen) {
+                        Text("➕ Publicar", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+                    }
                     if (isOwnProfile) {
                         TextButton(onClick = onLogout) {
                             Text("Sair", color = MaterialTheme.colorScheme.primary)
@@ -113,41 +129,70 @@ fun ProfileScreen(
                     modifier = Modifier.align(Alignment.Center)
                 )
             } else {
+                val listState = rememberLazyListState()
+                val activeClipId by remember(filteredClips) {
+                    derivedStateOf {
+                        val layoutInfo = listState.layoutInfo
+                        val visibleItems = layoutInfo.visibleItemsInfo
+                        if (visibleItems.isEmpty()) null
+                        else {
+                            val viewportCenter = (layoutInfo.viewportStartOffset + layoutInfo.viewportEndOffset) / 2
+                            visibleItems
+                                .filter { item -> item.key is String && item.key != "header" && item.key != "dashboard" && item.key != "clips_header" && item.key != "empty_text" }
+                                .minByOrNull { item ->
+                                    val itemCenter = item.offset + item.size / 2
+                                    kotlin.math.abs(itemCenter - viewportCenter)
+                                }?.key as? String
+                        }
+                    }
+                }
+
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(top = 16.dp, start = 16.dp, end = 16.dp, bottom = 80.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    item {
+                    item(key = "header") {
                         Card(
                             colors = CardDefaults.cardColors(containerColor = Color(0xFF282828)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
-                                modifier = Modifier.padding(16.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 Text(
                                     text = "👤",
-                                    style = MaterialTheme.typography.displayMedium
+                                    style = MaterialTheme.typography.displayMedium,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    textAlign = TextAlign.Center
                                 )
                                 Spacer(modifier = Modifier.height(8.dp))
                                 Text(
                                     text = "@${userProfile.gamertag}",
                                     style = MaterialTheme.typography.headlineMedium,
-                                    color = Color.White
+                                    color = Color.White,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    textAlign = TextAlign.Center
                                 )
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(
                                     text = if (!userProfile.bio.isNullOrBlank()) userProfile.bio else "Sem bio definida.",
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = Color(0xFFCCCCCC)
+                                    color = Color(0xFFCCCCCC),
+                                    modifier = Modifier.fillMaxWidth(),
+                                    textAlign = TextAlign.Center
                                 )
                                 Spacer(modifier = Modifier.height(8.dp))
                                 Text(
                                     text = "${userProfile.clips?.size ?: 0} clips · ${userProfile.followersCount} seguidores · ${userProfile.followingCount} a seguir",
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = Color(0xFF888888)
+                                    color = Color(0xFF888888),
+                                    modifier = Modifier.fillMaxWidth(),
+                                    textAlign = TextAlign.Center
                                 )
                                 if (!isOwnProfile && !userToken.isNullOrBlank()) {
                                     Spacer(modifier = Modifier.height(8.dp))
@@ -168,7 +213,7 @@ fun ProfileScreen(
 
                     val stats = dashboard
                     if (isOwnProfile && stats != null && stats.userId == userId) {
-                        item {
+                        item(key = "dashboard") {
                             Card(
                                 colors = CardDefaults.cardColors(containerColor = Color(0xFF282828)),
                                 modifier = Modifier.fillMaxWidth()
@@ -255,7 +300,7 @@ fun ProfileScreen(
                         }
                     }
 
-                    item {
+                    item(key = "clips_header") {
                         Text(
                             text = "Clips Publicados",
                             style = MaterialTheme.typography.titleMedium,
@@ -264,7 +309,7 @@ fun ProfileScreen(
                     }
 
                     if (filteredClips.isEmpty()) {
-                        item {
+                        item(key = "empty_text") {
                             Text(
                                 text = if (activeSearchFilter.isNotBlank()) "Nenhum clip encontrado para \"$activeSearchFilter\"." else "Este utilizador ainda não publicou clips.",
                                 color = Color.Gray,
@@ -272,7 +317,7 @@ fun ProfileScreen(
                             )
                         }
                     } else {
-                        items(filteredClips) { clip ->
+                        items(filteredClips, key = { clip -> clip.id }) { clip ->
                             val likeState = likeStates[clip.id] ?: ClipLikeState()
                             val clipComments = commentsState[clip.id] ?: emptyList()
                             val isCommentsLoading = clip.id in loadingComments
@@ -284,6 +329,17 @@ fun ProfileScreen(
                                 userNames = userNames,
                                 isLiked = likeState.isLiked,
                                 likesCount = likeState.count,
+                                ratingState = ratingStates[clip.id] ?: ClipRatingState(),
+                                onRate = { stars -> viewModel.rateClip(clip.id, stars, userToken) },
+                                onSaveClick = if (userToken.isNullOrBlank()) null else ({ clipToSave = clip.id }),
+                                onShareClick = if (userToken.isNullOrBlank()) null else ({ clipToShare = clip.id }),
+                                onDeleteClick = if (isOwnProfile && !userToken.isNullOrBlank()) ({
+                                    viewModel.deleteClip(clip.id, userToken) {
+                                        viewModel.loadUserProfile(userId, userToken)
+                                        if (isOwnProfile) viewModel.loadDashboard(userId, userToken)
+                                    }
+                                }) else null,
+                                isPlayingSound = (clip.id == activeClipId),
                                 commentsList = clipComments,
                                 isCommentsLoading = isCommentsLoading,
                                 onLikeClick = {
@@ -379,6 +435,7 @@ fun ProfileScreen(
         }
     }
 }
+
 @Composable
 private fun StatTile(label: String, value: Int) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {

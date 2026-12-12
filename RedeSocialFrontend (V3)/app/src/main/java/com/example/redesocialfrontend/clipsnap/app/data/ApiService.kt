@@ -184,6 +184,12 @@ interface ClipApiService {
     @GET("/api/categories")
     suspend fun getCategories(): Response<CategoriesResponse>
 
+    @DELETE("/api/clips/{id}")
+    suspend fun deleteClip(
+        @Path("id") id: String,
+        @Header("Authorization") token: String
+    ): Response<ResponseBody>
+
     @GET("/api/clips/{id}")
     suspend fun getClip(@Path("id") id: String): Response<Clip>
 

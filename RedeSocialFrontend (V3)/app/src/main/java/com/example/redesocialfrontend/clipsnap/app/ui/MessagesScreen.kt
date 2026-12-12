@@ -23,7 +23,8 @@ fun MessagesScreen(
     viewModel: ClipViewModel,
     currentUserId: String,
     userToken: String?,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onOpenClip: (String) -> Unit = {}
 ) {
     var openChatWith by remember { mutableStateOf<String?>(null) }
     val chatUser = openChatWith
@@ -35,7 +36,7 @@ fun MessagesScreen(
         ChatScreen(viewModel, chatUser, currentUserId, userToken, onBack = {
             openChatWith = null
             viewModel.loadConversations(userToken)
-        })
+        }, onOpenClip = onOpenClip)
         return
     }
 
@@ -111,7 +112,8 @@ fun ChatScreen(
     otherUserId: String,
     currentUserId: String,
     userToken: String?,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onOpenClip: (String) -> Unit = {}
 ) {
     val messages by viewModel.chatMessages.collectAsState()
     val userNames by viewModel.userNames.collectAsState()
@@ -171,7 +173,7 @@ fun ChatScreen(
                             .background(if (mine) MaterialTheme.colorScheme.primary else Color(0xFF2C2C2C), RoundedCornerShape(12.dp))
                             .padding(10.dp)
                     ) {
-                        message.clipId?.let { clipId -> SharedClipPreview(clips[clipId], clipId) }
+                        message.clipId?.let { clipId -> SharedClipPreview(clips[clipId], clipId, onClick = { onOpenClip(clipId.toString()) }) }
                         message.content?.let { Text(it, color = Color.White) }
                     }
                 }
@@ -181,11 +183,16 @@ fun ChatScreen(
 }
 
 @Composable
-private fun SharedClipPreview(clip: Clip?, clipId: Int) {
-    Column(Modifier.padding(bottom = 4.dp)) {
+private fun SharedClipPreview(clip: Clip?, clipId: Int, onClick: () -> Unit = {}) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(bottom = 6.dp)
+    ) {
         Text("🎬 ${clip?.title ?: "Clip #$clipId"}", color = Color.White, style = MaterialTheme.typography.titleSmall)
         clip?.let {
-            Text("#${it.category} · 👁 ${it.views} · ❤️ ${it.likesCount}", color = Color(0xFFDDDDDD), style = MaterialTheme.typography.bodySmall)
+            Text("#${it.category} · 👁 ${it.views} · ❤️ ${it.likesCount}  (Ver clip ↗)", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall)
         }
     }
 }

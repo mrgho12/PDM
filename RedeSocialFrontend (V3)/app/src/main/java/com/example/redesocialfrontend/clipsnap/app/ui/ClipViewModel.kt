@@ -832,6 +832,28 @@ class ClipViewModel : ViewModel() {
             } catch (_: Exception) {}
         }
     }
+
+    fun deleteClip(clipId: String, userToken: String?, onComplete: (() -> Unit)? = null) {
+        if (userToken.isNullOrBlank()) {
+            _errorMessage.value = "Utilizador não autenticado."
+            return
+        }
+        val authHeader = bearer(userToken)
+        viewModelScope.launch {
+            try {
+                val response = clipApi.deleteClip(clipId, authHeader)
+                if (response.isSuccessful) {
+                    _infoMessage.value = "Clip eliminado com sucesso."
+                    _clips.value = _clips.value.filter { it.id != clipId }
+                    onComplete?.invoke()
+                } else {
+                    _errorMessage.value = errorText(response)
+                }
+            } catch (e: Exception) {
+                _errorMessage.value = "Erro ao eliminar clip: ${e.localizedMessage}"
+            }
+        }
+    }
 }
 
 /** Metadados recolhidos com o hardware do dispositivo durante a gravação/publicação. */

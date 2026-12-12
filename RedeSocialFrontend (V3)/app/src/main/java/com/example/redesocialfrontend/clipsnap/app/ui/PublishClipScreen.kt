@@ -95,13 +95,21 @@ fun PublishClipScreen(
     }
 
     // ---------- Vídeo: galeria (dados locais) ou câmara (gravação ao vivo) ----------
+    LaunchedEffect(selectedUri) {
+        val uri = selectedUri
+        if (uri != null) {
+            durationSeconds = readDurationSecondsAsync(context, uri)
+        } else {
+            durationSeconds = null
+        }
+    }
+
     val videoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
         if (uri != null) {
             selectedUri = uri
             isLiveRecording = false
-            durationSeconds = readDurationSeconds(context, uri)
         }
     }
 
@@ -112,7 +120,6 @@ fun PublishClipScreen(
         if (success && uri != null) {
             selectedUri = uri
             isLiveRecording = true
-            durationSeconds = readDurationSeconds(context, uri)
         }
         accelerometer.markRecordingEnd()
     }
@@ -136,6 +143,8 @@ fun PublishClipScreen(
                 .fillMaxSize()
                 .background(Color(0xFF121212))
                 .padding(paddingValues)
+                .imePadding()
+                .navigationBarsPadding()
                 .padding(16.dp)
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -400,10 +409,12 @@ private fun fetchLocation(context: Context, onResult: (Location?) -> Unit) {
     locationManager.requestLocationUpdates(provider, 0L, 0f, listener, Looper.getMainLooper())
 }
 
-private fun readDurationSeconds(context: Context, uri: Uri): Double? {
+private suspend fun readDurationSecondsAsync(context: Context, uri: Uri): Double? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
     val retriever = MediaMetadataRetriever()
-    return try {
-        retriever.setDataSource(context, uri)
+    try {
+        context.contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
+            retriever.setDataSource(pfd.fileDescriptor)
+        } ?: retriever.setDataSource(context, uri)
         retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()?.div(1000.0)
     } catch (_: Exception) {
         null

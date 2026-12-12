@@ -17,7 +17,8 @@ import androidx.compose.ui.unit.dp
 fun FavoritesScreen(
     viewModel: ClipViewModel,
     userToken: String?,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onOpenClip: (String) -> Unit = {}
 ) {
     val lists by viewModel.favoriteLists.collectAsState()
     val clips by viewModel.favoriteClips.collectAsState()
@@ -116,13 +117,19 @@ fun FavoritesScreen(
                             }
                             list.clipIds.forEach { clipId ->
                                 val clip = clips[clipId]
-                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { onOpenClip(clipId.toString()) }
+                                        .padding(vertical = 4.dp)
+                                ) {
                                     Column(Modifier.weight(1f)) {
-                                        Text(clip?.title ?: "Clip #$clipId", color = Color.White)
+                                        Text(clip?.title ?: "Clip #$clipId", color = Color.White, style = MaterialTheme.typography.titleSmall)
                                         clip?.let {
                                             Text(
-                                                "${it.category} · 👁 ${it.views} · ❤️ ${it.likesCount}",
-                                                color = Color.Gray,
+                                                "${it.category} · 👁 ${it.views} · ❤️ ${it.likesCount}  (Ver clip ↗)",
+                                                color = MaterialTheme.colorScheme.primary,
                                                 style = MaterialTheme.typography.bodySmall
                                             )
                                         }
