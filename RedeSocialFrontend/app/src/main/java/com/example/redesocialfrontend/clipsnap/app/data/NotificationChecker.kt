@@ -24,10 +24,8 @@ import retrofit2.converter.gson.GsonConverterFactory
 import java.time.Instant
 import java.util.concurrent.TimeUnit
 
-/**
- * Verifica se há clips novos de quem o utilizador segue e mensagens novas,
- * e mostra notificações Android. Usado em segundo plano (WorkManager) e com a app aberta.
- */
+// ve se ha clips novos de quem segue e mensagens novas e mostra notificacao
+// corre em segundo plano com o workmanager e tambem com a app aberta
 object NotificationChecker {
     private const val CHANNEL_ID = "clipsnap_updates"
     private const val WORK_NAME = "clipsnap_notification_check"
@@ -66,7 +64,7 @@ object NotificationChecker {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val auth = "Bearer ${session.token}"
 
-        // Clips novos de utilizadores seguidos (cada serviço falha de forma independente)
+        // clips novos de quem segue se um servico falhar o outro continua
         try {
             val lastCheck = prefs.getLong("last_clip_check", 0L)
             val now = System.currentTimeMillis()
@@ -88,7 +86,7 @@ object NotificationChecker {
             prefs.edit().putLong("last_clip_check", now).apply()
         } catch (_: Exception) {}
 
-        // Mensagens não lidas
+        // mensagens nao lidas
         try {
             val unread = messageApi.getUnreadCount(auth).body()?.count ?: return
             val lastUnread = prefs.getInt("last_unread", 0)

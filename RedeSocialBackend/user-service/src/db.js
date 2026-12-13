@@ -1,4 +1,3 @@
-// src/db.js (ou onde crias a tabela)
 async function migrate(pool) {
   await pool.query(`
     ALTER TABLE clips
@@ -9,7 +8,7 @@ async function migrate(pool) {
       ADD COLUMN IF NOT EXISTS rating_sum     INTEGER NOT NULL DEFAULT 0;
   `);
 
-  // Média calculada automaticamente pela BD (PostgreSQL 12+)
+  // a media e calculada pela bd precisa de postgres 12 ou mais
   await pool.query(`
     ALTER TABLE clips
       ADD COLUMN IF NOT EXISTS rating_avg NUMERIC(3,2)

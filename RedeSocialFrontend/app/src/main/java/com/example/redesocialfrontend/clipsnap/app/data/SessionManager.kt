@@ -4,7 +4,7 @@ import android.content.Context
 
 data class Session(val userId: String, val gamertag: String, val token: String)
 
-/** Guarda a sessão (token JWT) para o utilizador não ter de fazer login sempre que abre a app. */
+// guarda o token jwt para nao ter de fazer login sempre que se abre a app
 class SessionManager(context: Context) {
     private val prefs = context.getSharedPreferences("clipsnap_session", Context.MODE_PRIVATE)
 

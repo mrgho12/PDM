@@ -3,7 +3,7 @@ const cors = require('cors');
 const { Pool } = require('pg');
 const { requireAuth } = require('./middleware/auth');
 
-// Message Service: mensagens diretas entre utilizadores e partilha de clips (mensagem com clipId).
+// message service mensagens diretas e partilha de clips quando vem clipId
 const app = express();
 const pool = new Pool({
   host: process.env.DB_HOST || 'localhost',
@@ -39,7 +39,7 @@ function getUserId(value) {
   return value.toLowerCase();
 }
 
-// Confirma que um recurso existe noutro serviço; se o serviço estiver em baixo devolve 503.
+// confirma que o recurso existe noutro servico se estiver em baixo da 503
 async function assertExists(url, notFoundMessage, serviceName) {
   let response;
   try {
@@ -72,7 +72,7 @@ app.get('/health', async (req, res, next) => {
   }
 });
 
-// Envia uma mensagem; com clipId é uma partilha de clip.
+// envia mensagem com clipId e uma partilha de clip
 app.post('/api/messages', requireAuth, async (req, res, next) => {
   try {
     const recipientId = getUserId(req.body?.recipientId);
@@ -103,7 +103,7 @@ app.post('/api/messages', requireAuth, async (req, res, next) => {
   }
 });
 
-// Conversas do utilizador: última mensagem e número de não lidas por cada outro utilizador.
+// conversas do user com a ultima mensagem e quantas estao por ler
 app.get('/api/messages/conversations', requireAuth, async (req, res, next) => {
   try {
     const result = await pool.query(
@@ -138,7 +138,7 @@ app.get('/api/messages/unread-count', requireAuth, async (req, res, next) => {
   }
 });
 
-// Mensagens trocadas com :userId (mais antigas primeiro); marca as recebidas como lidas.
+// mensagens com userId das mais antigas para as mais recentes e marca as recebidas como lidas
 app.get('/api/messages/with/:userId', requireAuth, async (req, res, next) => {
   try {
     const otherId = getUserId(req.params.userId);

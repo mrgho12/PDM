@@ -393,7 +393,7 @@ fun FeedScreen(
                 }
             }
 
-            // Fixed Floating Search Button (Bottom-Right)
+            // botao de pesquisa no canto inferior direito
             if (!isSearchOpen) {
                 ExtendedFloatingActionButton(
                     onClick = { isSearchOpen = true },
@@ -407,7 +407,7 @@ fun FeedScreen(
                 }
             }
 
-            // Search Bar Overlay (Bottom-Center)
+            // barra de pesquisa quando esta aberta
             if (isSearchOpen) {
                 Card(
                     colors = CardDefaults.cardColors(containerColor = Color(0xFF282828)),
@@ -503,7 +503,7 @@ fun ClipCard(
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
-            // Header Row: Clip Title on Left, Publisher Username Button on Top Right
+            // titulo a esquerda e autor a direita
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,

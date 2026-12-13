@@ -58,7 +58,7 @@ fun PublishClipScreen(
     var categoryText by remember { mutableStateOf("") }
     var descriptionText by remember { mutableStateOf("") }
 
-    // ---------- Acelerómetro ----------
+    // ---------- acelerometro ----------
     val accelerometer = remember { AccelerometerRecorder(context) }
     val liveAccel by accelerometer.current
     DisposableEffect(Unit) {
@@ -66,7 +66,7 @@ fun PublishClipScreen(
         onDispose { accelerometer.stop() }
     }
 
-    // ---------- GPS ----------
+    // ---------- gps ----------
     var location by remember { mutableStateOf<Location?>(null) }
     var locationStatus by remember { mutableStateOf("A obter localização…") }
     val locationPermissionLauncher = rememberLauncherForActivityResult(
@@ -94,7 +94,7 @@ fun PublishClipScreen(
         }
     }
 
-    // ---------- Vídeo: galeria (dados locais) ou câmara (gravação ao vivo) ----------
+    // ---------- video galeria ou camara ----------
     LaunchedEffect(selectedUri) {
         val uri = selectedUri
         if (uri != null) {
@@ -149,7 +149,7 @@ fun PublishClipScreen(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Escolha do vídeo
+            // escolher o video
             Card(
                 colors = CardDefaults.cardColors(containerColor = Color(0xFF282828)),
                 modifier = Modifier.fillMaxWidth()
@@ -190,7 +190,7 @@ fun PublishClipScreen(
                 }
             }
 
-            // Dados dos sensores que vão ser anexados ao clip
+            // dados dos sensores que vao junto com o clip
             Card(
                 colors = CardDefaults.cardColors(containerColor = Color(0xFF282828)),
                 modifier = Modifier.fillMaxWidth()
@@ -316,10 +316,8 @@ fun PublishClipScreen(
     }
 }
 
-/**
- * Lê o acelerómetro enquanto o ecrã de publicação está aberto e guarda um resumo
- * (amostras, magnitude média e máxima) para anexar ao clip como `sensorData`.
- */
+// le o acelerometro enquanto o ecra esta aberto e guarda um resumo
+// numero de amostras magnitude media e maxima que vai no sensorData
 private class AccelerometerRecorder(context: Context) : SensorEventListener {
     private val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
     private val sensor: Sensor? = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
@@ -387,7 +385,7 @@ private fun hasLocationPermission(context: Context): Boolean =
     ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
         ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
-/** Usa a última localização conhecida; se não houver, pede uma atualização única ao GPS/rede. */
+// usa a ultima localizacao conhecida se nao houver pede uma ao gps
 @SuppressLint("MissingPermission")
 private fun fetchLocation(context: Context, onResult: (Location?) -> Unit) {
     if (!hasLocationPermission(context)) return onResult(null)
@@ -423,7 +421,7 @@ private suspend fun readDurationSecondsAsync(context: Context, uri: Uri): Double
     }
 }
 
-/** Ficheiro temporário onde a app de câmara grava o vídeo (partilhado via FileProvider). */
+// ficheiro temporario onde a camara grava o video partilhado pelo fileprovider
 private fun createCaptureUri(context: Context): Uri {
     val dir = File(context.cacheDir, "videos").apply { mkdirs() }
     val file = File(dir, "rec_${System.currentTimeMillis()}.mp4")

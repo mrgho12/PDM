@@ -367,7 +367,7 @@ fun ProfileScreen(
                 }
             }
 
-            // Fixed Floating Search Button (Bottom-Right)
+            // botao de pesquisa no canto inferior direito
             if (!isSearchOpen) {
                 ExtendedFloatingActionButton(
                     onClick = { isSearchOpen = true },
@@ -381,7 +381,7 @@ fun ProfileScreen(
                 }
             }
 
-            // Search Bar Overlay (Bottom-Center)
+            // barra de pesquisa quando esta aberta
             if (isSearchOpen) {
                 Card(
                     colors = CardDefaults.cardColors(containerColor = Color(0xFF282828)),

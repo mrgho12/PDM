@@ -16,7 +16,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.example.redesocialfrontend.clipsnap.app.data.Clip
 
-// Lista de conversas; ao escolher uma abre o chat com esse utilizador
+// lista de conversas ao carregar numa abre o chat
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MessagesScreen(
@@ -197,7 +197,7 @@ private fun SharedClipPreview(clip: Clip?, clipId: Int, onClick: () -> Unit = {}
     }
 }
 
-// Escolher um utilizador: por defeito os que segues, ou pesquisa por gamertag
+// escolher utilizador por defeito mostra os que segues senao pesquisa por gamertag
 @Composable
 fun UserPickerDialog(
     title: String,
@@ -241,7 +241,7 @@ fun UserPickerDialog(
     )
 }
 
-// Partilhar um clip: escolhe o destinatário e (opcional) uma mensagem
+// partilhar clip escolhe o destinatario e opcionalmente uma mensagem
 @Composable
 fun ShareClipDialog(
     clipId: String,

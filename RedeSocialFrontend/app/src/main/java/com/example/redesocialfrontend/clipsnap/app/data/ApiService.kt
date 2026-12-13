@@ -218,7 +218,7 @@ interface ClipApiService {
         @Part("sensorData") sensorData: RequestBody? = null
     ): Response<Clip>
 
-    // As estatísticas vivem no Clip Service (porta 3002), não num serviço próprio
+    // as estatisticas estao no clip service porta 3002 e nao num servico a parte
     @POST("/api/clips/{clipId}/view")
     suspend fun recordView(@Path("clipId") clipId: String): Response<ViewResponse>
 

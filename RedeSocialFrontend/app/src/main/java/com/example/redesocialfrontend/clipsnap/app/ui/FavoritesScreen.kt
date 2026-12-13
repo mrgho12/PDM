@@ -162,7 +162,7 @@ fun FavoritesScreen(
     }
 }
 
-// Diálogo para guardar um clip numa ou mais listas (ou criar uma nova)
+// dialogo para guardar o clip em listas ou criar uma nova
 @Composable
 fun SaveToListDialog(
     clipId: String,

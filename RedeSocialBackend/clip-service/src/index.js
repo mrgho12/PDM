@@ -301,7 +301,7 @@ app.post('/api/clips/:clipId/comments', requireAuth, async (req, res, next) => {
 
     await client.query('BEGIN');
 
-    // Incrementa o contador; se o clip não existir, rowCount fica a 0
+    // incrementa o contador se o clip nao existir rowCount fica a 0
     const clip = await client.query(
       'UPDATE clips SET comments_count = comments_count + 1 WHERE id = $1 RETURNING id',
       [req.params.clipId],
@@ -353,7 +353,7 @@ app.get('/api/clips/:clipId/comments', async (req, res, next) => {
   }
 });
 
-// Categorias existentes e número de clips em cada uma (para organizar por tipo de conteúdo)
+// categorias que existem e quantos clips tem cada uma
 app.get('/api/categories', async (req, res, next) => {
   try {
     const result = await pool.query(

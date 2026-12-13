@@ -32,7 +32,7 @@ const ACCOUNTS = [
 ];
 
 const CLIPS = [
-  // MestreFPS (4 clips)
+  // mestrefps 4 clips
   {
     owner: 'mestre',
     title: 'Clutch 1v4 no último segundo',
@@ -96,7 +96,7 @@ const CLIPS = [
     ratings: { pixel: 5, turbo: 4 },
   },
 
-  // PixelRaider (3 clips)
+  // pixelraider 3 clips
   {
     owner: 'pixel',
     title: 'Boss final derrotado sem sofrer dano',
@@ -145,7 +145,7 @@ const CLIPS = [
     ratings: { mestre: 4, turbo: 4 },
   },
 
-  // TurboDrift (3 clips)
+  // turbodrift 3 clips
   {
     owner: 'turbo',
     title: 'Drift perfeito na curva da montanha',

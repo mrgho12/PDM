@@ -343,7 +343,7 @@ app.get('/api/users/:id', async (req, res, next) => {
       return res.status(404).json({ error: 'Utilizador não encontrado.' });
     }
     const user = result.rows[0];
-    // Degradação graciosa: se o Clip Service falhar, devolve o perfil sem clips
+    // se o clip service estiver em baixo devolve o perfil na mesma so sem clips
     let clipsUnavailable = false;
     const [clips, counts] = await Promise.all([
       getPublishedClips(user.id).catch(() => {
@@ -405,7 +405,7 @@ app.patch('/api/users/:id', authenticate, async (req, res, next) => {
   }
 });
 
-// ---------- Seguir utilizadores ----------
+// ---------- seguir utilizadores ----------
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function getUserId(value) {
@@ -428,7 +428,7 @@ async function listFollows(sql, userId, res, next) {
   }
 }
 
-// Utilizadores que seguem :id
+// quem segue o id
 app.get('/api/users/:id/followers', (req, res, next) =>
   listFollows(
     `SELECT u.id, u.gamertag, u.bio, u.created_at FROM follows f
@@ -437,7 +437,7 @@ app.get('/api/users/:id/followers', (req, res, next) =>
     req.params.id, res, next,
   ));
 
-// Utilizadores seguidos por :id
+// quem o id segue
 app.get('/api/users/:id/following', (req, res, next) =>
   listFollows(
     `SELECT u.id, u.gamertag, u.bio, u.created_at FROM follows f
@@ -446,7 +446,7 @@ app.get('/api/users/:id/following', (req, res, next) =>
     req.params.id, res, next,
   ));
 
-// O utilizador autenticado segue :id?
+// ver se o user autenticado segue o id
 app.get('/api/users/:id/follow', authenticate, async (req, res, next) => {
   try {
     const id = getUserId(req.params.id);

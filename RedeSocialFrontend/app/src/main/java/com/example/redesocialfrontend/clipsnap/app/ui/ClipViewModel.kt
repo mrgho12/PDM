@@ -113,7 +113,7 @@ class ClipViewModel : ViewModel() {
     private val _unreadCount = MutableStateFlow(0)
     val unreadCount: StateFlow<Int> = _unreadCount.asStateFlow()
 
-    // Utilizadores a quem se pode partilhar: os seguidos ou o resultado da pesquisa
+    // a quem se pode partilhar os seguidos ou o resultado da pesquisa
     private val _shareTargets = MutableStateFlow<List<User>>(emptyList())
     val shareTargets: StateFlow<List<User>> = _shareTargets.asStateFlow()
 
@@ -198,7 +198,7 @@ class ClipViewModel : ViewModel() {
         }
     }
 
-    // Pesquisa de utilizadores por gamertag (disponível também para visitantes)
+    // pesquisa de utilizadores por gamertag tambem da para visitantes
     private val _userSearchResults = MutableStateFlow<List<User>>(emptyList())
     val userSearchResults: StateFlow<List<User>> = _userSearchResults.asStateFlow()
 
@@ -216,7 +216,7 @@ class ClipViewModel : ViewModel() {
         }
     }
 
-    // Sem pesquisa mostra quem o utilizador segue; com pesquisa procura por gamertag
+    // sem pesquisa mostra os seguidos com pesquisa procura por gamertag
     fun loadShareTargets(currentUserId: String, query: String) {
         viewModelScope.launch {
             try {
@@ -262,11 +262,11 @@ class ClipViewModel : ViewModel() {
     private val _ratingStates = MutableStateFlow<Map<String, ClipRatingState>>(emptyMap())
     val ratingStates: StateFlow<Map<String, ClipRatingState>> = _ratingStates.asStateFlow()
 
-    // Modo do feed: for_you (personalizado), popular, recent, rating, views. null = escolher pelo tipo de utilizador
+    // modo do feed for_you popular recent rating ou views null escolhe conforme o tipo de utilizador
     private val _feedMode = MutableStateFlow<String?>(null)
     val feedMode: StateFlow<String?> = _feedMode.asStateFlow()
 
-    // Categoria escolhida no feed (null = todas) e categorias disponíveis
+    // categoria escolhida null sao todas e lista de categorias
     private val _selectedCategory = MutableStateFlow<String?>(null)
     val selectedCategory: StateFlow<String?> = _selectedCategory.asStateFlow()
 
@@ -279,7 +279,7 @@ class ClipViewModel : ViewModel() {
     private val _favoriteLists = MutableStateFlow<List<FavoriteList>>(emptyList())
     val favoriteLists: StateFlow<List<FavoriteList>> = _favoriteLists.asStateFlow()
 
-    // Cache dos clips mostrados no ecrã de favoritos (por id)
+    // cache dos clips do ecra de favoritos por id
     private val _favoriteClips = MutableStateFlow<Map<Int, Clip>>(emptyMap())
     val favoriteClips: StateFlow<Map<Int, Clip>> = _favoriteClips.asStateFlow()
 
@@ -310,7 +310,7 @@ class ClipViewModel : ViewModel() {
     private fun bearer(token: String) =
         if (token.startsWith("Bearer ", ignoreCase = true)) token else "Bearer $token"
 
-    /** Extrai a mensagem `{ "error": "..." }` que os serviços devolvem. */
+    // tira a mensagem de erro que os servicos devolvem no campo error
     private fun errorText(response: retrofit2.Response<*>): String {
         val raw = response.errorBody()?.string()
         val parsed = try { Gson().fromJson(raw, ErrorResponse::class.java)?.error } catch (_: Exception) { null }
@@ -321,7 +321,7 @@ class ClipViewModel : ViewModel() {
         _authError.value = null
     }
 
-    /** Login (email + password) ou registo (com gamertag). Chama onSuccess com o utilizador e o token. */
+    // login com email e password ou registo com gamertag chama onSuccess com o user e o token
     fun authenticate(
         isRegister: Boolean,
         email: String,
@@ -353,7 +353,7 @@ class ClipViewModel : ViewModel() {
         }
     }
 
-    // Histograma de ratings de todos os clips do utilizador (dashboard)
+    // histograma dos ratings de todos os clips do utilizador para o dashboard
     private val _ratingHistogram = MutableStateFlow<RatingSummary?>(null)
     val ratingHistogram: StateFlow<RatingSummary?> = _ratingHistogram.asStateFlow()
 
@@ -364,7 +364,7 @@ class ClipViewModel : ViewModel() {
                 val response = clipApi.getUserDashboard(userId, bearer(userToken))
                 if (response.isSuccessful) _dashboard.value = response.body()
             } catch (_: Exception) {
-                // Degradação graciosa: sem dashboard, o perfil continua a funcionar
+                // sem dashboard o perfil continua a funcionar
             }
         }
         viewModelScope.launch {
@@ -446,7 +446,7 @@ class ClipViewModel : ViewModel() {
         }
     }
 
-    // Carrega o feed conforme o modo; visitantes não têm "Para ti" e veem os mais populares
+    // carrega o feed conforme o modo visitantes nao tem para ti e veem os populares
     fun loadFeed(userToken: String?, currentUserId: String) {
         val loggedIn = !userToken.isNullOrBlank() && currentUserId.isNotBlank()
         val mode = _feedMode.value?.takeIf { loggedIn || it != "for_you" } ?: if (loggedIn) "for_you" else "popular"
@@ -457,8 +457,8 @@ class ClipViewModel : ViewModel() {
         }
     }
 
-    // Ordena os clips pelos interesses do utilizador: autores seguidos, categorias com likes,
-    // ratings altos ou favoritos, e popularidade. Se os serviços falharem, fica a ordem original.
+    // ordena pelos interesses do user autores que segue categorias com likes
+    // ratings altos favoritos e popularidade se os servicos falharem fica a ordem original
     private suspend fun personalize(clips: List<Clip>, userId: String, userToken: String?): List<Clip> = coroutineScope {
         val followingJob = async {
             try { userApi.getFollowing(userId).body()?.users?.map { it.id }?.toSet() } catch (_: Exception) { null }
@@ -632,7 +632,7 @@ class ClipViewModel : ViewModel() {
         }
     }
 
-    // Tocar na mesma estrela outra vez remove o rating
+    // carregar outra vez na mesma estrela tira o rating
     fun rateClip(clipId: String, stars: Int, userToken: String?) {
         if (userToken.isNullOrBlank()) {
             _errorMessage.value = "Inicia sessão para avaliar clips."
@@ -692,7 +692,7 @@ class ClipViewModel : ViewModel() {
         }
     }
 
-    // Cria uma lista e, se clipId for dado, adiciona logo esse clip
+    // cria a lista e se vier clipId adiciona logo o clip
     fun createFavoriteList(name: String, userToken: String?, clipId: String? = null) {
         if (userToken.isNullOrBlank() || name.isBlank()) return
         viewModelScope.launch {
@@ -724,7 +724,7 @@ class ClipViewModel : ViewModel() {
         }
     }
 
-    // Adiciona ou remove o clip da lista, conforme já lá esteja
+    // adiciona ou tira o clip da lista conforme ja la esteja ou nao
     fun toggleClipInList(listId: Int, clipId: String, userToken: String?) {
         if (userToken.isNullOrBlank()) return
         val id = clipId.toIntOrNull() ?: return
@@ -874,7 +874,7 @@ class ClipViewModel : ViewModel() {
     }
 }
 
-/** Metadados recolhidos com o hardware do dispositivo durante a gravação/publicação. */
+// metadados do hardware do telemovel na gravacao ou publicacao
 data class RecordingMetadata(
     val durationSeconds: Double? = null,
     val latitude: Double? = null,

@@ -31,7 +31,7 @@ fun LoginScreen(
     var password by remember { mutableStateOf("") }
     var gamertag by remember { mutableStateOf("") }
 
-    // Validação local igual à do User Service, para dar feedback imediato
+    // mesma validacao que o user service para dar feedback logo
     val localError = when {
         isRegister && gamertag.isNotEmpty() && !Regex("^[A-Za-z0-9_-]{3,30}$").matches(gamertag) ->
             "O gamertag tem de ter 3 a 30 letras, números, _ ou -."

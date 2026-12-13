@@ -34,7 +34,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         val sessionManager = SessionManager(applicationContext)
 
-        // Notificacoes, pede permissão e agenda a verificação em segundo plano
+        // notificacoes pede permissao e agenda a verificacao em segundo plano
         NotificationChecker.schedule(applicationContext)
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
@@ -46,7 +46,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             RedeSocialFrontendTheme {
                 val viewModel = remember { ClipViewModel() }
-                // null = visitante (sem registro)
+                // null quer dizer visitante sem conta
                 var session by remember { mutableStateOf(sessionManager.load()) }
                 var currentScreen by remember { mutableStateOf(if (session == null) "login" else "feed") }
                 var selectedProfileUserId by remember { mutableStateOf<String?>(null) }
@@ -55,7 +55,7 @@ class MainActivity : ComponentActivity() {
                 val currentUserId = session?.userId.orEmpty()
                 val userToken = session?.token
 
-                // Com a app aberta verifica novidades a cada 30 segundos
+                // com a app aberta ve se ha novidades de 30 em 30 segundos
                 LaunchedEffect(session) {
                     while (session != null) {
                         NotificationChecker.check(applicationContext)

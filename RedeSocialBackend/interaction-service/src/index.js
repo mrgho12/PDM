@@ -214,7 +214,7 @@ async function updateClipRatingCounter(clipId, ratingCount, ratingSum) {
   });
 }
 
-// Altera o rating dentro de uma transação; só faz commit se o Clip Service atualizar os contadores.
+// muda o rating numa transacao e so faz commit se o clip service atualizar os contadores
 async function changeRating(userId, clipId, stars) {
   const client = await pool.connect();
   try {
@@ -255,7 +255,7 @@ async function changeRating(userId, clipId, stars) {
   }
 }
 
-// Média, total e histograma (1 a 5 estrelas) de um clip.
+// media total e histograma de 1 a 5 estrelas de um clip
 app.get('/api/clips/:clipId/ratings', async (req, res, next) => {
   try {
     const clipId = getClipId(req.params.clipId);
@@ -318,7 +318,7 @@ app.delete('/api/clips/:clipId/rating', requireAuth, async (req, res, next) => {
   }
 });
 
-// ---------- Listas de favoritos ----------
+// ---------- listas de favoritos ----------
 function getListId(value) {
   if (!/^[1-9]\d*$/.test(value) || !Number.isSafeInteger(Number(value))) {
     throw new HttpError(400, 'O id da lista tem de ser um inteiro positivo.');
@@ -352,7 +352,7 @@ function handleUniqueName(error) {
   throw error;
 }
 
-// Listas do utilizador autenticado, com os ids dos clips de cada uma.
+// listas do user autenticado com os ids dos clips de cada uma
 app.get('/api/favorites/lists', requireAuth, async (req, res, next) => {
   try {
     const result = await pool.query(
@@ -450,7 +450,7 @@ app.delete('/api/favorites/lists/:listId/clips/:clipId', requireAuth, async (req
   }
 });
 
-// Histograma de ratings agregado de vários clips (?clipIds=1,2,3): usado no dashboard do autor.
+// histograma de ratings de varios clips passados em clipIds para o dashboard do autor
 app.get('/api/ratings/histogram', async (req, res, next) => {
   try {
     const raw = typeof req.query.clipIds === 'string' ? req.query.clipIds : '';
@@ -479,7 +479,7 @@ app.get('/api/ratings/histogram', async (req, res, next) => {
   }
 });
 
-// Interações do utilizador autenticado: usadas pela app para personalizar o feed.
+// interacoes do user a app usa isto para o feed para ti
 app.get('/api/me/interactions', requireAuth, async (req, res, next) => {
   try {
     const [likes, ratings, favorites] = await Promise.all([

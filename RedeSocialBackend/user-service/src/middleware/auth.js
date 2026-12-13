@@ -1,4 +1,3 @@
-// src/middleware/auth.js
 const jwt = require('jsonwebtoken');
 
 function requireAuth(req, res, next) {
@@ -17,7 +16,7 @@ function requireAuth(req, res, next) {
   }
 }
 
-// Serviço-para-serviço (Interaction Service -> Clip Service)
+// para chamadas entre servicos interaction service para clip service
 function requireInternalKey(req, res, next) {
   if (req.headers['x-internal-key'] !== process.env.INTERNAL_API_KEY) {
     return res.status(403).json({ error: 'Acesso interno negado' });
