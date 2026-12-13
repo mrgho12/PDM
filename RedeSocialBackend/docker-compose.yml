@@ -112,6 +112,20 @@ services:
     volumes:
       - message-db-data:/var/lib/postgresql/data
 
+  seed:
+    build: ./seed
+    restart: "no"
+    environment:
+      - USER_SERVICE_URL=http://user-service:3001
+      - CLIP_SERVICE_URL=http://clip-service:3002
+      - INTERACTION_SERVICE_URL=http://interaction-service:3003
+      - MESSAGE_SERVICE_URL=http://message-service:3004
+    depends_on:
+      - user-service
+      - clip-service
+      - interaction-service
+      - message-service
+
 volumes:
   user-db-data:
   clip-db-data:
