@@ -8,6 +8,9 @@ const multer = require('multer');
 const { Pool } = require('pg');
 const { requireAuth } = require('./middleware/auth');
 
+// clip service trata dos clips upload de videos comentarios views categorias e dashboard
+// tem a sua propria base de dados clip_db
+
 const app = express();
 const pool = new Pool({
   host: process.env.DB_HOST || 'localhost',
@@ -17,16 +20,19 @@ const pool = new Pool({
   password: process.env.DB_PASSWORD || 'secret',
 });
 
+// os videos ficam numa pasta que no docker e um volume para nao se perderem ao reiniciar
 const uploadDir = path.resolve(process.env.UPLOAD_DIR || path.join(__dirname, '..', 'uploads'));
 const maxVideoSizeMb = Number(process.env.MAX_VIDEO_SIZE_MB || 100);
 const jwtSecret = process.env.JWT_SECRET;
 const internalApiKey = process.env.INTERNAL_API_KEY;
+// so aceitamos estes formatos de video
 const videoExtensions = {
   'video/mp4': 'mp4',
   'video/quicktime': 'mov',
   'video/webm': 'webm',
 };
 
+// se faltar configuracao importante o servico nem arranca
 if (!Number.isFinite(maxVideoSizeMb) || maxVideoSizeMb <= 0) {
   throw new Error('MAX_VIDEO_SIZE_MB deve ser um número positivo.');
 }
@@ -46,6 +52,9 @@ class HttpError extends Error {
   }
 }
 
+// multer guarda o video no disco com um nome aleatorio uuid
+// assim dois uploads com o mesmo nome nao se apagam um ao outro
+// limita o tamanho a 100mb e a um ficheiro por pedido
 const upload = multer({
   storage: multer.diskStorage({
     destination: (req, file, callback) => callback(null, uploadDir),
@@ -69,8 +78,10 @@ const upload = multer({
 
 app.use(cors());
 app.use(express.json({ limit: '1mb' }));
+// os videos sao servidos diretamente em /uploads e e daqui que o exoplayer os vai buscar
 app.use('/uploads', express.static(uploadDir, { index: false }));
 
+// colunas que se devolvem sempre para nao repetir em todas as queries
 const clipColumns = `
   id, title, description, category, video_url, user_id, views,
   likes_count, comments_count, rating_count, rating_sum, rating_avg,
@@ -81,6 +92,7 @@ function isObject(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
+// funcoes de validacao dos campos que vem no pedido cada uma lanca 400 se estiver mal
 function requireText(value, field) {
   if (typeof value !== 'string' || !value.trim()) {
     throw new HttpError(400, `${field} é obrigatório e deve ser texto.`);
@@ -124,6 +136,7 @@ function optionalNumber(value, field, min, max = Number.MAX_SAFE_INTEGER) {
   return parsed;
 }
 
+// os dados dos sensores chegam como texto json no multipart por isso e preciso fazer parse
 function optionalSensorData(value) {
   if (value === undefined) {
     return undefined;
@@ -146,6 +159,7 @@ function optionalSensorData(value) {
   return parsed;
 }
 
+// latitude sem longitude nao faz sentido tem de vir as duas ou nenhuma
 function validateCoordinates(latitude, longitude) {
   if ((latitude === null) !== (longitude === null)) {
     throw new HttpError(400, 'latitude e longitude têm de ser indicadas ou removidas em conjunto.');
@@ -166,6 +180,8 @@ async function removeFile(filePath) {
   }
 }
 
+// passa o url /uploads/x.mp4 para o caminho no disco
+// confirma que o nome e um uuid para ninguem conseguir apagar ficheiros fora da pasta com ../
 function localUploadPath(videoUrl) {
   if (typeof videoUrl !== 'string' || !videoUrl.startsWith('/uploads/')) {
     return null;
@@ -181,6 +197,8 @@ function localUploadPath(videoUrl) {
   return path.join(uploadDir, filename);
 }
 
+// nao confia so no tipo que o telemovel diz le os primeiros bytes do ficheiro
+// mp4 e mov tem ftyp e webm tem uma assinatura propria
 async function validateVideoContainer(file) {
   const handle = await fsPromises.open(file.path, 'r');
   try {
@@ -205,6 +223,9 @@ app.get('/health', async (req, res, next) => {
   }
 });
 
+// publicar clip precisa de login
+// aceita um ficheiro de video ou um url mas nao os dois
+// o autor e sempre o user do token nao o que vem no body
 app.post('/api/clips', requireAuth, upload.single('video'), async (req, res, next) => {
   try {
     const body = req.body || {};
@@ -253,6 +274,7 @@ app.post('/api/clips', requireAuth, upload.single('video'), async (req, res, nex
     );
     res.status(201).json(result.rows[0]);
   } catch (error) {
+    // se algo falhou o video ja estava no disco por isso apaga para nao ficar lixo
     if (req.file) {
       try {
         await removeFile(req.file.path);
@@ -264,6 +286,7 @@ app.post('/api/clips', requireAuth, upload.single('video'), async (req, res, nex
   }
 });
 
+// conta mais uma visualizacao a app chama isto quando o video comeca a dar
 app.post('/api/clips/:id/view', async (req, res, next) => {
   if (!/^\d+$/.test(req.params.id)) {
     return res.status(400).json({ error: 'O id do clip tem de ser numérico.' });
@@ -283,6 +306,8 @@ app.post('/api/clips/:id/view', async (req, res, next) => {
   }
 });
 
+// novo comentario numa transacao
+// sobe o comments_count e insere o comentario ou faz as duas coisas ou nenhuma
 app.post('/api/clips/:clipId/comments', requireAuth, async (req, res, next) => {
   if (!/^\d+$/.test(req.params.clipId)) {
     return res.status(400).json({ error: 'O id do clip tem de ser numérico.' });
@@ -329,6 +354,7 @@ app.post('/api/clips/:clipId/comments', requireAuth, async (req, res, next) => {
   }
 });
 
+// comentarios de um clip dos mais recentes para os mais antigos
 app.get('/api/clips/:clipId/comments', async (req, res, next) => {
   if (!/^\d+$/.test(req.params.clipId)) {
     return res.status(400).json({ error: 'O id do clip tem de ser numérico.' });
@@ -365,6 +391,8 @@ app.get('/api/categories', async (req, res, next) => {
   }
 });
 
+// lista de clips usada no feed e no perfil
+// da para filtrar por categoria ou autor e ordenar por recentes rating views ou interacoes
 app.get('/api/clips', async (req, res, next) => {
   try {
     const { category, userId, sort: sortValue, order: orderValue } = req.query;
@@ -376,6 +404,7 @@ app.get('/api/clips', async (req, res, next) => {
 
     const sort = sortValue === undefined ? 'recent' : sortValue;
     const order = orderValue === undefined ? 'desc' : orderValue.toLowerCase();
+    // so deixa ordenar por estas colunas assim nao da para meter sql no parametro sort
     const sortFields = {
       recent: 'created_at',
       rating: 'rating_avg',
@@ -418,6 +447,7 @@ app.get('/api/clips', async (req, res, next) => {
   }
 });
 
+// detalhe de um clip usado tambem pelos outros servicos para ver se o clip existe
 app.get('/api/clips/:id', async (req, res, next) => {
   if (!/^\d+$/.test(req.params.id)) {
     return res.status(400).json({ error: 'O id do clip tem de ser numérico.' });
@@ -437,6 +467,7 @@ app.get('/api/clips/:id', async (req, res, next) => {
   }
 });
 
+// estatisticas de um clip
 app.get('/api/clips/:clipId/stats', async (req, res, next) => {
   if (!/^\d+$/.test(req.params.clipId)) {
     return res.status(400).json({ error: 'O id do clip tem de ser numérico.' });
@@ -466,6 +497,8 @@ app.get('/api/clips/:clipId/stats', async (req, res, next) => {
 });
 
 
+// dashboard do autor so o proprio pode ver
+// as duas queries correm ao mesmo tempo totais e o clip mais visto
 app.get('/api/users/:userId/dashboard', requireAuth, async (req, res, next) => {
   const { userId } = req.params;
 
@@ -506,6 +539,8 @@ app.get('/api/users/:userId/dashboard', requireAuth, async (req, res, next) => {
 
 
 
+// rota interna so para o interaction service atualizar likes e ratings
+// protegida pela chave X-Internal-Key a app nao a usa
 app.patch('/internal/clips/:id/counters', async (req, res, next) => {
   if (req.get('x-internal-key') !== internalApiKey) {
     return res.status(403).json({ error: 'Acesso interno negado.' });
@@ -528,6 +563,8 @@ app.patch('/internal/clips/:id/counters', async (req, res, next) => {
   }
 
   try {
+    // atualiza tudo numa query so o que e atomico
+    // as condicoes do WHERE impedem contadores negativos ou medias acima de 5
     const result = await pool.query(
       `UPDATE clips SET
          likes_count = likes_count + $2,
@@ -553,6 +590,7 @@ app.patch('/internal/clips/:id/counters', async (req, res, next) => {
       return res.json(result.rows[0]);
     }
 
+    // se nao atualizou nada ve se foi porque o clip nao existe ou porque os valores eram invalidos
     const exists = await pool.query('SELECT 1 FROM clips WHERE id = $1', [req.params.id]);
     if (exists.rowCount === 0) {
       return res.status(404).json({ error: 'Clip não encontrado.' });
@@ -563,6 +601,7 @@ app.patch('/internal/clips/:id/counters', async (req, res, next) => {
   }
 });
 
+// middleware que deixa passar so o autor do clip para editar ou apagar
 async function requireOwner(req, res, next) {
   if (!/^\d+$/.test(req.params.id)) {
     return res.status(400).json({ error: 'O id do clip tem de ser numérico.' });
@@ -584,6 +623,8 @@ async function requireOwner(req, res, next) {
   }
 }
 
+// editar clip so muda os campos que vierem no pedido o resto fica como estava
+// se vier video novo apaga o antigo do disco
 app.patch('/api/clips/:id', requireAuth, requireOwner, upload.single('video'), async (req, res, next) => {
   try {
     if (!/^\d+$/.test(req.params.id)) {
@@ -682,6 +723,7 @@ app.patch('/api/clips/:id', requireAuth, requireOwner, upload.single('video'), a
   }
 });
 
+// apagar clip apaga da bd os comentarios vao com o cascade e depois apaga o video do disco
 app.delete('/api/clips/:id', requireAuth, requireOwner, async (req, res, next) => {
   if (!/^\d+$/.test(req.params.id)) {
     return res.status(400).json({ error: 'O id do clip tem de ser numérico.' });
@@ -713,6 +755,8 @@ app.delete('/api/clips/:id', requireAuth, requireOwner, async (req, res, next) =
   }
 });
 
+// middleware de erros transforma tudo em json com o codigo certo
+// 413 quando o video e grande demais
 app.use((error, req, res, next) => {
   if (res.headersSent) {
     return next(error);
@@ -731,6 +775,9 @@ app.use((error, req, res, next) => {
   res.status(500).json({ error: 'Erro interno no serviço de clips.' });
 });
 
+// cria as tabelas e indices se nao existirem e tenta outra vez de 2 em 2 segundos se a bd ainda nao estiver pronta
+// rating_avg e uma coluna gerada o postgres calcula sozinho a partir do sum e do count
+// os ALTER TABLE sao para bds antigas que ainda nao tinham estas colunas
 async function initializeDatabase() {
   while (true) {
     try {
@@ -782,6 +829,7 @@ async function initializeDatabase() {
             END
           ) STORED
       `);
+      // indices para as ordenacoes e filtros do feed nao ficarem lentos
       await pool.query(
         'CREATE INDEX IF NOT EXISTS clips_category_created_at_idx ON clips (category, created_at DESC)',
       );
@@ -816,6 +864,7 @@ async function initializeDatabase() {
 
 const port = Number(process.env.PORT) || 3002;
 
+// so aceita pedidos depois de a bd estar pronta
 initializeDatabase().then(() => {
   app.listen(port, () => {
     console.log(`Clip-Service a correr na porta ${port}`);

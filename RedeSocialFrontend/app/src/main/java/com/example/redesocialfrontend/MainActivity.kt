@@ -17,6 +17,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.redesocialfrontend.clipsnap.app.data.Session
 import com.example.redesocialfrontend.clipsnap.app.data.SessionManager
 import com.example.redesocialfrontend.clipsnap.app.ui.ClipViewModel
@@ -45,7 +46,8 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             RedeSocialFrontendTheme {
-                val viewModel = remember { ClipViewModel() }
+                // viewModel() guarda o ViewModel ligado a Activity assim o estado nao se perde se ela for recriada
+                val viewModel: ClipViewModel = viewModel()
                 // null quer dizer visitante sem conta
                 var session by remember { mutableStateOf(sessionManager.load()) }
                 var currentScreen by remember { mutableStateOf(if (session == null) "login" else "feed") }

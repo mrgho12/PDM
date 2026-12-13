@@ -6,7 +6,11 @@ const express = require('express');
 const cors = require('cors');
 const { Pool } = require('pg');
 
+// user service trata das contas login registo perfis e follows
+// tem a sua propria base de dados user_db
+
 const app = express();
+// ligacao ao postgres os valores vem do docker-compose e estes sao so os de omissao
 const pool = new Pool({
   host: process.env.DB_HOST || 'localhost',
   port: Number(process.env.DB_PORT) || 5432,
@@ -15,12 +19,15 @@ const pool = new Pool({
   password: process.env.DB_PASSWORD || 'secret',
 });
 
+// o segredo do jwt e o mesmo em todos os servicos para eles validarem o token sozinhos
 const jwtSecret = process.env.JWT_SECRET;
 const clipServiceUrl = (process.env.CLIP_SERVICE_URL || 'http://localhost:3002').replace(/\/+$/, '');
 const scrypt = promisify(crypto.scrypt);
 const passwordKeyLength = 64;
+// o token dura 7 dias depois disso e preciso fazer login outra vez
 const tokenLifetimeSeconds = 7 * 24 * 60 * 60;
 
+// erro com codigo http o middleware no fim do ficheiro transforma isto na resposta json
 class HttpError extends Error {
   constructor(status, message) {
     super(message);
@@ -39,10 +46,12 @@ class HttpError extends Error {
 //-------------------
 
 
+// sem segredo ou com um segredo curto nem arranca e melhor falhar logo do que aceitar tokens fracos
 if (!jwtSecret || Buffer.byteLength(jwtSecret) < 32) {
   throw new Error('JWT_SECRET é obrigatório e tem de ter pelo menos 32 bytes.');
 }
 
+// cors para aceitar pedidos de qualquer origem e json com limite de 1mb
 app.use(cors());
 app.use(express.json({ limit: '1mb' }));
 
@@ -50,6 +59,7 @@ function isObject(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
+// validacoes dos campos do registo cada uma lanca 400 com a mensagem certa
 function validateGamertag(value) {
   if (typeof value !== 'string' || !/^[a-zA-Z0-9_-]{3,30}$/.test(value)) {
     throw new HttpError(400, 'gamertag deve ter 3 a 30 caracteres: letras, números, _ ou -.');
@@ -82,6 +92,7 @@ function validateBio(value) {
   return value;
 }
 
+// o que se pode mostrar de um user nunca vai o email nem o hash da password
 function publicProfile(user) {
   return {
     id: user.id,
@@ -91,6 +102,9 @@ function publicProfile(user) {
   };
 }
 
+// pede ao clip service os clips deste user para mostrar no perfil
+// timeout de 3s para nao ficar preso se o outro servico estiver lento
+// 503 se nao responde e 502 se responde mal
 async function getPublishedClips(userId) {
   let response;
   try {
@@ -123,6 +137,8 @@ async function getPublishedClips(userId) {
   return clips;
 }
 
+// a password nunca e guardada em texto usa scrypt com um salt aleatorio
+// guarda tudo numa string algoritmo parametros salt e hash para dar para verificar depois
 async function hashPassword(password) {
   const salt = crypto.randomBytes(16);
   const hash = await scrypt(password, salt, passwordKeyLength, {
@@ -134,6 +150,8 @@ async function hashPassword(password) {
   return `scrypt$16384$8$1$${salt.toString('base64url')}$${hash.toString('base64url')}`;
 }
 
+// volta a calcular o hash com o mesmo salt e compara
+// timingSafeEqual para a comparacao demorar sempre o mesmo e nao dar pistas
 async function verifyPassword(password, storedHash) {
   const [algorithm, n, r, p, saltValue, hashValue] = storedHash.split('$');
   if (algorithm !== 'scrypt' || !n || !r || !p || !saltValue || !hashValue) {
@@ -156,6 +174,8 @@ function encodeBase64Url(value) {
   return Buffer.from(value).toString('base64url');
 }
 
+// cria o jwt a mao header payload e assinatura hmac sha256
+// sub e o id do user iat quando foi criado e exp quando expira
 function createToken(userId) {
   const now = Math.floor(Date.now() / 1000);
   const header = encodeBase64Url(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
@@ -169,6 +189,9 @@ function createToken(userId) {
   return `${content}.${signature}`;
 }
 
+// middleware das rotas que precisam de login
+// le o header Authorization Bearer confirma a assinatura e se nao expirou
+// se estiver tudo bem mete o id do user em req.auth
 function authenticate(req, res, next) {
   const authorization = req.get('authorization');
   const match = authorization && authorization.match(/^Bearer ([^\s]+)$/);
@@ -211,6 +234,7 @@ function authenticate(req, res, next) {
   }
 }
 
+// health check usado pelo seed e para ver se o servico e a bd estao vivos
 app.get('/health', async (req, res, next) => {
   try {
     await pool.query('SELECT 1');
@@ -220,6 +244,8 @@ app.get('/health', async (req, res, next) => {
   }
 });
 
+// registo valida os campos guarda o user e devolve logo o token para nao ter de fazer login a seguir
+// se o email ou gamertag ja existir a bd da erro 23505 e o middleware devolve 409
 app.post('/api/auth/register', async (req, res, next) => {
   try {
     if (!isObject(req.body)) {
@@ -244,6 +270,8 @@ app.post('/api/auth/register', async (req, res, next) => {
   }
 });
 
+// login com email e password
+// a mensagem de erro e igual quer o email nao exista quer a password esteja errada
 app.post('/api/auth/login', async (req, res, next) => {
   try {
     if (!isObject(req.body)) {
@@ -268,6 +296,8 @@ app.post('/api/auth/login', async (req, res, next) => {
   }
 });
 
+// pesquisa de users por gamertag com paginacao
+// tambem funciona para visitantes
 app.get('/api/users', async (req, res, next) => {
   try {
     const { q, page: pageValue, limit: limitValue } = req.query;
@@ -302,6 +332,7 @@ app.get('/api/users', async (req, res, next) => {
     const params = [];
     let where = '';
     if (search) {
+      // escapa o % e o _ para a pesquisa ser literal no ILIKE
       params.push(`%${search.replace(/[%_\\]/g, '\\$&')}%`);
       where = `WHERE gamertag ILIKE $${params.length}`;
     }
@@ -329,6 +360,8 @@ app.get('/api/users', async (req, res, next) => {
   }
 });
 
+// perfil publico com seguidores a seguir e os clips publicados
+// os clips e os contadores sao pedidos ao mesmo tempo com Promise.all
 app.get('/api/users/:id', async (req, res, next) => {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(req.params.id)) {
     return res.status(400).json({ error: 'O id do utilizador tem de ser um UUID válido.' });
@@ -369,6 +402,8 @@ app.get('/api/users/:id', async (req, res, next) => {
   }
 });
 
+// editar gamertag e ou bio so do proprio perfil
+// COALESCE deixa ficar o valor antigo no campo que nao foi enviado
 app.patch('/api/users/:id', authenticate, async (req, res, next) => {
   try {
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(req.params.id)) {
@@ -408,6 +443,7 @@ app.patch('/api/users/:id', authenticate, async (req, res, next) => {
 // ---------- seguir utilizadores ----------
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
+// valida o uuid e passa para minusculas para comparar sempre igual
 function getUserId(value) {
   if (!uuidPattern.test(value)) {
     const error = new Error('O id do utilizador tem de ser um UUID válido.');
@@ -417,6 +453,7 @@ function getUserId(value) {
   return value.toLowerCase();
 }
 
+// funcao comum as duas listas seguidores e a seguir so muda o sql
 async function listFollows(sql, userId, res, next) {
   try {
     const id = getUserId(userId);
@@ -461,6 +498,8 @@ app.get('/api/users/:id/follow', authenticate, async (req, res, next) => {
   }
 });
 
+// seguir alguem
+// ON CONFLICT DO NOTHING faz com que seguir duas vezes nao de erro
 app.post('/api/users/:id/follow', authenticate, async (req, res, next) => {
   try {
     const id = getUserId(req.params.id);
@@ -483,6 +522,7 @@ app.post('/api/users/:id/follow', authenticate, async (req, res, next) => {
   }
 });
 
+// deixar de seguir devolve 204 mesmo que ja nao seguisse
 app.delete('/api/users/:id/follow', authenticate, async (req, res, next) => {
   try {
     const id = getUserId(req.params.id);
@@ -497,6 +537,8 @@ app.delete('/api/users/:id/follow', authenticate, async (req, res, next) => {
   }
 });
 
+// middleware de erros apanha tudo o que as rotas mandam para o next
+// assim o servico nunca vai abaixo por causa de um erro num pedido
 app.use((error, req, res, next) => {
   if (res.headersSent) {
     return next(error);
@@ -514,6 +556,8 @@ app.use((error, req, res, next) => {
   res.status(500).json({ error: 'Erro interno no serviço de utilizadores.' });
 });
 
+// cria as tabelas e os indices se ainda nao existirem
+// o postgres pode ainda estar a arrancar por isso tenta outra vez de 2 em 2 segundos
 async function initializeDatabase() {
   while (true) {
     try {
@@ -553,6 +597,7 @@ async function initializeDatabase() {
 
 const port = Number(process.env.PORT) || 3001;
 
+// so comeca a aceitar pedidos depois de a bd estar pronta
 initializeDatabase().then(() => {
   app.listen(port, () => {
     console.log(`User-Service a correr na porta ${port}`);

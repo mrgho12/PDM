@@ -38,6 +38,9 @@ import retrofit2.converter.gson.GsonConverterFactory
 import java.io.File
 import java.util.concurrent.TimeUnit
 
+// se o pedido falhar tenta outra vez com o outro endereco
+// 10.0.2.2 funciona no emulador e 127.0.0.1 no telemovel ligado por usb com adb reverse
+// assim a mesma build da para os dois sem mudar nada
 class HostFallbackInterceptor : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
@@ -56,18 +59,24 @@ class HostFallbackInterceptor : Interceptor {
     }
 }
 
+// estado do like de cada clip se o user deu like e quantos likes tem
 data class ClipLikeState(
     val isLiked: Boolean = false,
     val count: Int = 0
 )
 
+// rating de cada clip as estrelas que o user deu a media e o total de avaliacoes
 data class ClipRatingState(
     val myStars: Int? = null,
     val average: Double = 0.0,
     val count: Int = 0
 )
 
+// viewmodel partilhado por todos os ecras da app
+// guarda o estado em StateFlow e os ecras so leem com collectAsState
+// todas as chamadas a api passam por aqui
 class ClipViewModel : ViewModel() {
+    // timeouts curtos para a app nao ficar presa se um servico estiver em baixo
     private val okHttpClient = OkHttpClient.Builder()
         .addInterceptor(HostFallbackInterceptor())
         .retryOnConnectionFailure(true)
@@ -75,6 +84,8 @@ class ClipViewModel : ViewModel() {
         .readTimeout(5, TimeUnit.SECONDS)
         .build()
 
+    // um retrofit por microsservico cada um na sua porta
+    // 3001 users 3002 clips 3003 interacoes 3004 mensagens
     private val userRetrofit = Retrofit.Builder()
         .baseUrl("http://10.0.2.2:3001/")
         .client(okHttpClient)
@@ -104,6 +115,8 @@ class ClipViewModel : ViewModel() {
         .build()
         .create(MessageApiService::class.java)
 
+    // ---------- mensagens ----------
+    // os _ sao privados e so o viewmodel mexe os de fora sao so de leitura para os ecras
     private val _conversations = MutableStateFlow<List<Conversation>>(emptyList())
     val conversations: StateFlow<List<Conversation>> = _conversations.asStateFlow()
 
@@ -117,6 +130,7 @@ class ClipViewModel : ViewModel() {
     private val _shareTargets = MutableStateFlow<List<User>>(emptyList())
     val shareTargets: StateFlow<List<User>> = _shareTargets.asStateFlow()
 
+    // mensagens de sucesso tipo clip partilhado ou clip eliminado
     private val _infoMessage = MutableStateFlow<String?>(null)
     val infoMessage: StateFlow<String?> = _infoMessage.asStateFlow()
 
@@ -124,6 +138,8 @@ class ClipViewModel : ViewModel() {
         _infoMessage.value = null
     }
 
+    // numero de mensagens por ler para o badge no feed
+    // se falhar fica o valor antigo nao vale a pena mostrar erro
     fun loadUnreadCount(userToken: String?) {
         if (userToken.isNullOrBlank()) return
         viewModelScope.launch {
@@ -133,6 +149,7 @@ class ClipViewModel : ViewModel() {
         }
     }
 
+    // lista de conversas e ja vai buscar os nomes e os clips partilhados para mostrar
     fun loadConversations(userToken: String?) {
         if (userToken.isNullOrBlank()) return
         viewModelScope.launch {
@@ -152,6 +169,7 @@ class ClipViewModel : ViewModel() {
         }
     }
 
+    // abrir o chat marca as mensagens como lidas no servidor por isso atualiza o contador no fim
     fun loadChat(otherUserId: String, userToken: String?) {
         if (userToken.isNullOrBlank()) return
         fetchUserName(otherUserId)
@@ -172,6 +190,8 @@ class ClipViewModel : ViewModel() {
         }
     }
 
+    // serve para mensagens normais e para partilhar clips
+    // so manda content e clipId se existirem o servidor aceita um ou outro
     fun sendMessage(recipientId: String, content: String, userToken: String?, clipId: String? = null) {
         if (userToken.isNullOrBlank()) {
             _errorMessage.value = "Inicia sessão para enviar mensagens."
@@ -233,6 +253,7 @@ class ClipViewModel : ViewModel() {
         }
     }
 
+    // guarda o clip em cache para mostrar a preview nas mensagens sem pedir outra vez
     private fun cacheClip(id: Int) {
         if (id in _favoriteClips.value) return
         viewModelScope.launch {
@@ -244,9 +265,11 @@ class ClipViewModel : ViewModel() {
         }
     }
 
+    // ---------- feed e perfis ----------
     private val _clips = MutableStateFlow<List<Clip>>(emptyList())
     val clips: StateFlow<List<Clip>> = _clips.asStateFlow()
 
+    // cache id -> gamertag para nao pedir o mesmo nome varias vezes
     private val _userNames = MutableStateFlow<Map<String, String>>(emptyMap())
     val userNames: StateFlow<Map<String, String>> = _userNames.asStateFlow()
 
@@ -256,6 +279,7 @@ class ClipViewModel : ViewModel() {
     private val _isLoadingProfile = MutableStateFlow(false)
     val isLoadingProfile: StateFlow<Boolean> = _isLoadingProfile.asStateFlow()
 
+    // likes e ratings guardados por id do clip
     private val _likeStates = MutableStateFlow<Map<String, ClipLikeState>>(emptyMap())
     val likeStates: StateFlow<Map<String, ClipLikeState>> = _likeStates.asStateFlow()
 
@@ -283,6 +307,7 @@ class ClipViewModel : ViewModel() {
     private val _favoriteClips = MutableStateFlow<Map<Int, Clip>>(emptyMap())
     val favoriteClips: StateFlow<Map<Int, Clip>> = _favoriteClips.asStateFlow()
 
+    // comentarios por clip e os clips que ainda estao a carregar comentarios
     private val _commentsState = MutableStateFlow<Map<String, List<Comment>>>(emptyMap())
     val commentsState: StateFlow<Map<String, List<Comment>>> = _commentsState.asStateFlow()
 
@@ -295,6 +320,7 @@ class ClipViewModel : ViewModel() {
     private val _isPublishing = MutableStateFlow(false)
     val isPublishing: StateFlow<Boolean> = _isPublishing.asStateFlow()
 
+    // erro geral que os ecras mostram num snackbar
     private val _errorMessage = MutableStateFlow<String?>(null)
     val errorMessage: StateFlow<String?> = _errorMessage.asStateFlow()
 
@@ -307,6 +333,7 @@ class ClipViewModel : ViewModel() {
     private val _dashboard = MutableStateFlow<Dashboard?>(null)
     val dashboard: StateFlow<Dashboard?> = _dashboard.asStateFlow()
 
+    // os servicos querem o header Authorization: Bearer <token>
     private fun bearer(token: String) =
         if (token.startsWith("Bearer ", ignoreCase = true)) token else "Bearer $token"
 
@@ -357,6 +384,8 @@ class ClipViewModel : ViewModel() {
     private val _ratingHistogram = MutableStateFlow<RatingSummary?>(null)
     val ratingHistogram: StateFlow<RatingSummary?> = _ratingHistogram.asStateFlow()
 
+    // dashboard do perfil proprio sao dois pedidos em paralelo
+    // totais ao clip service e histograma de ratings ao interaction service
     fun loadDashboard(userId: String, userToken: String?) {
         if (userToken.isNullOrBlank()) return
         viewModelScope.launch {
@@ -389,6 +418,7 @@ class ClipViewModel : ViewModel() {
         loadClips()
     }*/
 
+    // vai buscar o gamertag de um user so se ainda nao estiver em cache
     fun fetchUserName(userId: String) {
         if (userId.isBlank() || _userNames.value.containsKey(userId)) return
         viewModelScope.launch {
@@ -404,6 +434,8 @@ class ClipViewModel : ViewModel() {
         }
     }
 
+    // perfil com os clips do user e depois carrega likes ratings e comentarios de cada clip
+    // se o clip service falhar o perfil vem na mesma com clipsUnavailable
     fun loadUserProfile(userId: String, userToken: String? = null) {
         viewModelScope.launch {
             _isLoadingProfile.value = true
@@ -436,6 +468,7 @@ class ClipViewModel : ViewModel() {
         _selectedCategory.value = category
     }
 
+    // categorias para os chips de filtro no feed
     fun loadCategories() {
         viewModelScope.launch {
             try {
@@ -470,6 +503,8 @@ class ClipViewModel : ViewModel() {
         val interactions = interactionsJob.await()
         if (following.isEmpty() && interactions == null) return@coroutineScope clips
 
+        // interesse por categoria like vale 1 favorito vale 2
+        // rating de 4 ou 5 soma e de 1 ou 2 tira
         val categoryById = clips.associate { it.id to it.category }
         val interest = mutableMapOf<String, Double>()
         fun addInterest(clipId: Int, weight: Double) {
@@ -479,6 +514,8 @@ class ClipViewModel : ViewModel() {
         interactions?.favoriteClipIds?.forEach { addInterest(it, 2.0) }
         interactions?.ratings?.forEach { addInterest(it.clipId, (it.stars - 3).toDouble()) }
 
+        // pontuacao final quem segues pesa mais o resto e categoria rating e popularidade
+        // o ln e para clips com muitas views nao ganharem sempre
         fun score(clip: Clip): Double {
             var score = 0.0
             if (clip.userId in following) score += 5.0
@@ -491,6 +528,7 @@ class ClipViewModel : ViewModel() {
         clips.sortedWith(compareByDescending<Clip> { score(it) }.thenByDescending { it.createdAt })
     }
 
+    // ve se o user ja segue este perfil para mostrar seguir ou deixar de seguir
     fun loadFollowState(userId: String, userToken: String?) {
         if (userToken.isNullOrBlank()) return
         viewModelScope.launch {
@@ -501,6 +539,8 @@ class ClipViewModel : ViewModel() {
         }
     }
 
+    // muda logo o botao na ui e so depois chama o servidor
+    // se falhar volta ao estado anterior
     fun toggleFollow(userId: String, userToken: String?) {
         if (userToken.isNullOrBlank()) {
             _errorMessage.value = "Inicia sessão para seguir utilizadores."
@@ -525,6 +565,9 @@ class ClipViewModel : ViewModel() {
         }
     }
 
+    // vai buscar os clips com filtro e ordenacao e se for para ti ainda personaliza
+    // depois pede likes ratings comentarios e autor de cada clip
+    // isto sao muitos pedidos e e a razao do feed demorar um bocado a carregar
     fun loadClips(category: String? = null, userToken: String? = null, sort: String? = null, personalizeFor: String? = null) {
         viewModelScope.launch {
             _isLoading.value = true
@@ -554,6 +597,7 @@ class ClipViewModel : ViewModel() {
         }
     }
 
+    // comentarios de um clip mais os nomes de quem comentou
     fun loadComments(clipId: String) {
         viewModelScope.launch {
             _loadingComments.value = _loadingComments.value + clipId
@@ -573,6 +617,7 @@ class ClipViewModel : ViewModel() {
         }
     }
 
+    // publica o comentario e recarrega a lista para aparecer logo
     fun addComment(clipId: String, content: String, userToken: String?) {
         if (userToken.isNullOrBlank()) {
             _errorMessage.value = "Utilizador não autenticado (token em falta)."
@@ -595,6 +640,7 @@ class ClipViewModel : ViewModel() {
         }
     }
 
+    // numero de likes e se o user ja deu like visitantes so veem o numero
     fun loadLikeDetails(clipId: String, userToken: String?) {
         viewModelScope.launch {
             try {
@@ -615,6 +661,7 @@ class ClipViewModel : ViewModel() {
         }
     }
 
+    // media e total de ratings e as estrelas que o user deu se tiver sessao
     fun loadRating(clipId: String, userToken: String?) {
         viewModelScope.launch {
             try {
@@ -662,6 +709,8 @@ class ClipViewModel : ViewModel() {
         }
     }
 
+    // listas de favoritos do user com withClips vai buscar tambem os clips de cada lista
+    // os pedidos dos clips sao em paralelo cada um no seu launch
     fun loadFavoriteLists(userToken: String?, withClips: Boolean = false) {
         if (userToken.isNullOrBlank()) return
         viewModelScope.launch {
@@ -711,6 +760,7 @@ class ClipViewModel : ViewModel() {
         }
     }
 
+    // apaga a lista e recarrega para desaparecer do ecra
     fun deleteFavoriteList(listId: Int, userToken: String?) {
         if (userToken.isNullOrBlank()) return
         viewModelScope.launch {
@@ -744,6 +794,8 @@ class ClipViewModel : ViewModel() {
         }
     }
 
+    // like otimista atualiza a ui na hora e manda o pedido em segundo plano
+    // se o servidor falhar repoe o like e o contador como estavam
     fun toggleLike(clipId: String, userToken: String?) {
         if (userToken.isNullOrBlank()) {
             _errorMessage.value = "Utilizador não autenticado (token em falta)."
@@ -779,6 +831,7 @@ class ClipViewModel : ViewModel() {
         }
     }
 
+    // publica um clip novo da galeria ou gravado na camara
     fun publishClip(
         context: Context,
         videoUri: Uri,
@@ -799,6 +852,7 @@ class ClipViewModel : ViewModel() {
         viewModelScope.launch {
             _isPublishing.value = true
             try {
+                // o uri da galeria nao da para enviar direto por isso copia para um ficheiro temporario
                 val tempFile = File(context.cacheDir, "upload_${System.currentTimeMillis()}.mp4")
                 context.contentResolver.openInputStream(videoUri)?.use { input ->
                     tempFile.outputStream().use { output ->
@@ -815,6 +869,7 @@ class ClipViewModel : ViewModel() {
                 val requestFile = tempFile.asRequestBody(mimeType.toMediaTypeOrNull())
                 val videoPart = MultipartBody.Part.createFormData("video", "clip.mp4", requestFile)
 
+                // multipart com o video os campos de texto e os metadados de gps e sensores
                 val response = clipApi.uploadClip(
                     token = authHeader,
                     title = titleBody,
@@ -828,6 +883,7 @@ class ClipViewModel : ViewModel() {
                 )
 
                 if (response.isSuccessful) {
+                    // ja foi enviado apaga o temporario para nao encher a cache
                     tempFile.delete()
                     loadClips(userToken = userToken)
                     onSuccess()
@@ -842,6 +898,7 @@ class ClipViewModel : ViewModel() {
         }
     }
 
+    // conta uma visualizacao quando o video comeca a dar
     @Suppress("UNUSED_PARAMETER")
     fun recordView(clipId: String, userId: String?) {
         viewModelScope.launch {
@@ -851,6 +908,7 @@ class ClipViewModel : ViewModel() {
         }
     }
 
+    // so o autor pode apagar o servidor confirma isso pelo token
     fun deleteClip(clipId: String, userToken: String?, onComplete: (() -> Unit)? = null) {
         if (userToken.isNullOrBlank()) {
             _errorMessage.value = "Utilizador não autenticado."

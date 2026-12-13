@@ -19,6 +19,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.redesocialfrontend.clipsnap.app.data.User
 
+// ecra de perfil serve para o perfil proprio e para o de outros users
+// no proprio aparece o dashboard o botao sair e da para apagar clips
+// nos outros aparece o botao seguir
 @Composable
 fun ProfileScreen(
     userId: String,
@@ -30,6 +33,7 @@ fun ProfileScreen(
     onOpenPublishScreen: () -> Unit = {},
     onLogout: () -> Unit = {}
 ) {
+    // clip que se esta a guardar numa lista ou a partilhar quando nao e null abre o dialog
     var clipToSave by remember { mutableStateOf<String?>(null) }
     var clipToShare by remember { mutableStateOf<String?>(null) }
     clipToSave?.let { id ->
@@ -39,13 +43,16 @@ fun ProfileScreen(
         ShareClipDialog(clipId = id, viewModel = viewModel, currentUserId = currentUserId, userToken = userToken, onDismiss = { clipToShare = null })
     }
 
+    // e o meu perfil se o id da sessao for igual ao do perfil aberto
     val isOwnProfile = currentUserId.isNotBlank() && currentUserId == userId
+    // estado que vem do viewmodel quando muda o ecra redesenha sozinho
     val dashboard by viewModel.dashboard.collectAsState()
     val userProfiles by viewModel.userProfiles.collectAsState()
     val isLoadingProfile by viewModel.isLoadingProfile.collectAsState()
     val followStates by viewModel.followStates.collectAsState()
     val ratingHistogram by viewModel.ratingHistogram.collectAsState()
     val ratingStates by viewModel.ratingStates.collectAsState()
+    // ve logo se ja sigo este user para o botao aparecer certo
     LaunchedEffect(userId, userToken) {
         viewModel.loadFollowState(userId, userToken)
     }
@@ -56,11 +63,13 @@ fun ProfileScreen(
 
     val userProfile: User? = userProfiles[userId]
 
+    // pesquisa dentro dos clips deste perfil e feita localmente sem pedir nada ao servidor
     var isSearchOpen by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var activeSearchFilter by remember { mutableStateOf("") }
 
     val userClips = userProfile?.clips ?: emptyList()
+    // filtra por titulo descricao ou categoria so volta a calcular quando muda a lista ou a pesquisa
     val filteredClips = remember(userClips, activeSearchFilter) {
         val query = activeSearchFilter.trim().lowercase()
         if (query.isBlank()) {
@@ -75,6 +84,7 @@ fun ProfileScreen(
         }
     }
 
+    // carrega o perfil sempre que se abre outro user e o dashboard so se for o meu
     LaunchedEffect(userId, userToken) {
         viewModel.loadUserProfile(userId, userToken)
         if (isOwnProfile) viewModel.loadDashboard(userId, userToken)
@@ -96,6 +106,7 @@ fun ProfileScreen(
                     }
                 },
                 actions = {
+                    // publicar leva ao login se for visitante isso e tratado na MainActivity
                     TextButton(onClick = onOpenPublishScreen) {
                         Text("➕ Publicar", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
                     }
@@ -117,6 +128,7 @@ fun ProfileScreen(
                 .background(Color(0xFF121212))
                 .padding(paddingValues)
         ) {
+            // spinner so na primeira vez depois fica o perfil antigo enquanto atualiza
             if (isLoadingProfile && userProfile == null) {
                 CircularProgressIndicator(
                     modifier = Modifier.align(Alignment.Center),
@@ -129,6 +141,8 @@ fun ProfileScreen(
                     modifier = Modifier.align(Alignment.Center)
                 )
             } else {
+                // descobre qual clip esta mais perto do centro do ecra
+                // so esse da som assim nao ficam varios videos a tocar ao mesmo tempo
                 val listState = rememberLazyListState()
                 val activeClipId by remember(filteredClips) {
                     derivedStateOf {
@@ -138,6 +152,7 @@ fun ProfileScreen(
                         else {
                             val viewportCenter = (layoutInfo.viewportStartOffset + layoutInfo.viewportEndOffset) / 2
                             visibleItems
+                                // ignora os items que nao sao clips cabecalho dashboard etc
                                 .filter { item -> item.key is String && item.key != "header" && item.key != "dashboard" && item.key != "clips_header" && item.key != "empty_text" }
                                 .minByOrNull { item ->
                                     val itemCenter = item.offset + item.size / 2
@@ -153,6 +168,7 @@ fun ProfileScreen(
                     contentPadding = PaddingValues(top = 16.dp, start = 16.dp, end = 16.dp, bottom = 80.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
+                    // cabecalho com gamertag bio e contadores
                     item(key = "header") {
                         Card(
                             colors = CardDefaults.cardColors(containerColor = Color(0xFF282828)),
@@ -194,6 +210,7 @@ fun ProfileScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                     textAlign = TextAlign.Center
                                 )
+                                // botao seguir so aparece com sessao iniciada e nao no proprio perfil
                                 if (!isOwnProfile && !userToken.isNullOrBlank()) {
                                     Spacer(modifier = Modifier.height(8.dp))
                                     val isFollowing = followStates[userId] == true
@@ -211,6 +228,8 @@ fun ProfileScreen(
                         }
                     }
 
+                    // dashboard so no proprio perfil
+                    // o userId confirma que os dados sao deste user e nao de um perfil aberto antes
                     val stats = dashboard
                     if (isOwnProfile && stats != null && stats.userId == userId) {
                         item(key = "dashboard") {
@@ -238,6 +257,7 @@ fun ProfileScreen(
                                         )
                                     }
 
+                                    // comentarios somados a partir dos clips o resto vem do servidor
                                     val myClips = userProfile.clips.orEmpty()
                                     Spacer(modifier = Modifier.height(12.dp))
                                     Row(
@@ -249,6 +269,7 @@ fun ProfileScreen(
                                         StatTile("Seguidores", userProfile.followersCount)
                                     }
 
+                                    // histograma das estrelas de 5 a 1 a barra maior e o valor com mais votos
                                     ratingHistogram?.let { summary ->
                                         Spacer(modifier = Modifier.height(16.dp))
                                         Text(
@@ -275,6 +296,7 @@ fun ProfileScreen(
                                         }
                                     }
 
+                                    // historico das publicacoes da mais recente para a mais antiga com as stats de cada uma
                                     if (myClips.isNotEmpty()) {
                                         Spacer(modifier = Modifier.height(16.dp))
                                         Text("Histórico de publicações", style = MaterialTheme.typography.titleSmall, color = Color.White)
@@ -308,6 +330,8 @@ fun ProfileScreen(
                         )
                     }
 
+                    // mensagem quando nao ha clips
+                    // se o clip service estiver em baixo o perfil vem na mesma com clipsUnavailable
                     if (filteredClips.isEmpty()) {
                         item(key = "empty_text") {
                             Text(
@@ -327,6 +351,7 @@ fun ProfileScreen(
                             val isCommentsLoading = clip.id in loadingComments
                             val publisherName = userNames[clip.userId] ?: userProfile.gamertag
 
+                            // reutiliza o mesmo card do feed com video likes rating comentarios e localizacao
                             ClipCard(
                                 clip = clip,
                                 publisherName = publisherName,
@@ -337,6 +362,7 @@ fun ProfileScreen(
                                 onRate = { stars -> viewModel.rateClip(clip.id, stars, userToken) },
                                 onSaveClick = if (userToken.isNullOrBlank()) null else ({ clipToSave = clip.id }),
                                 onShareClick = if (userToken.isNullOrBlank()) null else ({ clipToShare = clip.id }),
+                                // apagar so no proprio perfil depois recarrega o perfil e o dashboard
                                 onDeleteClick = if (isOwnProfile && !userToken.isNullOrBlank()) ({
                                     viewModel.deleteClip(clip.id, userToken) {
                                         viewModel.loadUserProfile(userId, userToken)
@@ -440,6 +466,7 @@ fun ProfileScreen(
     }
 }
 
+// caixinha do dashboard com um numero grande e o nome por baixo
 @Composable
 private fun StatTile(label: String, value: Int) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
