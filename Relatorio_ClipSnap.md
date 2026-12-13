@@ -354,6 +354,14 @@ Mensagens diretas entre utilizadores e partilha de clips por mensagem.
 
 ---
 
-## 7. Conclusão
+## 7. Discussão Crítica
+
+Quanto ao resultado final do ClipSnap, estamos satisfeitos com a aplicação desenvolvida. O UI é intuitivo, o feed mostra clips recomendados para a pessoa, a visualização de vídeos é bastante prática (fullScreen funciona, só um vídeo dá som de cada vez), a partilha de clips é fácil, as estatísticas no perfil são úteis. Em termos de limitações com a versão final, diríamos que o problema principal é o load time dos clips ao pesquisar por categorias e ao aceder ao teu perfil. Haveria formas de otimizar estes processos, mas não tivemos tempo de aplicar essas melhorias. Outras melhorias possíveis seriam pôr partes da app a funcionar bem offline, e a criação de um servidor para correr o backend da aplicação(sem termos de estar a criar dockers e a ligar o telemóvel ao computador), mas isso já iria um pouco além do que o trabalho pedia.
+
+---
+
+## 8. Resumo Final
 
 O ClipSnap cumpre os requisitos principais do trabalho prático: disponibiliza uma aplicação móvel Android para visualização, publicação e interação com clips de vídeo, suportada por uma infraestrutura de microsserviços REST independentes, cada um com a sua base de dados PostgreSQL e orquestrados por Docker Compose. A solução integra funcionalidades móveis importantes (câmara, GPS, acelerómetro, notificações) e mecanismos de robustez e degradação graciosa, seguindo uma arquitetura de aplicação móvel distribuída baseada em microsserviços e usando Model-View-ViewModel no frontend.
+
+
