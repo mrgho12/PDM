@@ -789,13 +789,14 @@ fun VideoPlayer(
         ExoPlayer.Builder(context).build().apply {
             setMediaItem(MediaItem.fromUri(Uri.parse(formattedUrl)))
             repeatMode = ExoPlayer.REPEAT_MODE_ONE
-            prepare()
+            //prepare()
         }
     }
 
     LaunchedEffect(isPlayingSound) {
         if (isPlayingSound) {
             exoPlayer.volume = 1f
+            exoPlayer.prepare()
             exoPlayer.playWhenReady = true
         } else {
             exoPlayer.volume = 0f

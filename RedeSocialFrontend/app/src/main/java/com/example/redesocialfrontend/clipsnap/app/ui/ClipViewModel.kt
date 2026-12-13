@@ -385,9 +385,9 @@ class ClipViewModel : ViewModel() {
         _errorMessage.value = null
     }
 
-    init {
+    /*init {
         loadClips()
-    }
+    }*/
 
     fun fetchUserName(userId: String) {
         if (userId.isBlank() || _userNames.value.containsKey(userId)) return
