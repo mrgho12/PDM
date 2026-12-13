@@ -38,8 +38,8 @@ O sistema segue uma arquitetura **cliente móvel (Kotlin) + backend (Docker), di
 | Histórico e dashboard de estatísticas | Dashboard do autor com totais, clip mais visto e histograma de ratings; histórico no perfil |
 | Ferramentas sociais (seguir, likes, mensagens) | Follow/unfollow, likes, conversas/mensagens e partilha de clips |
 | Notificações de novos conteúdos | WorkManager periódico + verificação na app aberta; notificações locais Android |
-| Graceful degradation | Timeouts entre serviços, respostas 503 quando dependências indisponíveis, falhas isoladas no cliente |
-| Offline | Sessão persistida localmente (`SharedPreferences`); cache em memória no ViewModel |
+| Degradação Graciosa | Timeouts entre serviços, respostas 503 quando dependências indisponíveis, falhas isoladas no cliente; parcialmente implementado |
+| Offline | Guarda sessão localmente (`SharedPreferences`); cache em memória no ViewModel; não garante que feed esteja disponível offline |
 
 ---
 
@@ -48,7 +48,7 @@ O sistema segue uma arquitetura **cliente móvel (Kotlin) + backend (Docker), di
 ### 2.1. Visão global
 
 A solução é composta por:
-- **Aplicação móvel Android** (Kotlin + Jetpack Compose), com arquitetura **MVVM**.
+- **Aplicação móvel Android** (Kotlin + Jetpack Compose), com arquitetura **MVVM** (Model-View-ViewModel).
 - **4 microsserviços backend** (Node.js/Express), cada um com a sua base de dados PostgreSQL e API REST.
 - **Docker Compose** para orquestração dos serviços e bases de dados.
 
@@ -345,8 +345,8 @@ Mensagens diretas entre utilizadores e partilha de clips por mensagem.
 
 ## 6. Limitações
 
-- **Offline:** não existe cache persistente de conteúdos (Room/SQLite) nem fila de ações offline; apenas a sessão é guardada localmente. Este requisito é opcional no enunciado.
-- **Adaptação à conectividade e ao dispositivo:** a app não ajusta a qualidade dos vídeos nem o comportamento ao tipo de ligação ou às características do dispositivo (requisitos opcionais).
+- **Offline:** não existe cache persistente de conteúdos (Room/SQLite) nem fila de ações offline; apenas a sessão é guardada localmente.
+- **Adaptação à conectividade e ao dispositivo:** a app não ajusta a qualidade dos vídeos nem o comportamento ao tipo de ligação ou às características do dispositivo.
 - **Notificações:** são notificações locais geradas por polling (WorkManager a cada 15 minutos e ao abrir o feed), não notificações push enviadas pelo servidor.
 - **Paginação do feed:** `GET /api/clips` devolve a lista filtrada/ordenada completa, sem paginação.
 - **Funcionalidades só disponíveis na API:** a edição de perfil (`PATCH /api/users/:id`), a edição de clips (`PATCH /api/clips/:id`) e a renomeação de listas de favoritos (`PATCH /api/favorites/lists/:listId`) estão implementadas no backend, mas não têm ecrã na aplicação móvel.
@@ -356,4 +356,4 @@ Mensagens diretas entre utilizadores e partilha de clips por mensagem.
 
 ## 7. Conclusão
 
-O ClipSnap cumpre os requisitos principais do trabalho prático: disponibiliza uma aplicação móvel Android para visualização, publicação e interação com clips de vídeo, suportada por uma infraestrutura de microsserviços REST independentes, cada um com a sua base de dados PostgreSQL e orquestrados por Docker Compose. A solução integra funcionalidades móveis importantes (câmara, GPS, acelerómetro, notificações) e mecanismos de robustez e degradação graciosa, seguindo uma arquitetura de aplicação móvel distribuída baseada em microsserviços.
+O ClipSnap cumpre os requisitos principais do trabalho prático: disponibiliza uma aplicação móvel Android para visualização, publicação e interação com clips de vídeo, suportada por uma infraestrutura de microsserviços REST independentes, cada um com a sua base de dados PostgreSQL e orquestrados por Docker Compose. A solução integra funcionalidades móveis importantes (câmara, GPS, acelerómetro, notificações) e mecanismos de robustez e degradação graciosa, seguindo uma arquitetura de aplicação móvel distribuída baseada em microsserviços e usando Model-View-ViewModel no frontend.
